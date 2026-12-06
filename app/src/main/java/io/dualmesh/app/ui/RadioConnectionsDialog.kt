@@ -1,6 +1,9 @@
 package io.dualmesh.app.ui
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +40,7 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
     val usb by manager.usbRadios.devices.collectAsStateWithLifecycle()
     val connectionNotice by manager.connectionNotice.collectAsStateWithLifecycle()
     val usbMessage by manager.usbRadios.message.collectAsStateWithLifecycle()
+    val nodes by manager.nodes.collectAsStateWithLifecycle()
     var transport by rememberSaveable { mutableStateOf<ConnectionProfileStore.Transport?>(null) }
     var network by rememberSaveable { mutableStateOf(initialNetwork) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -61,39 +65,51 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
     }
     fun enable(profile: ConnectionProfileStore.Profile) { error = manager.retryConnection(profile).exceptionOrNull()?.message }
     @Composable fun RadioRow(profile: ConnectionProfileStore.Profile, savedProfile: Boolean) {
-        val connection = connections.firstOrNull { MultiDeviceBackend.targetId(it.profile) == MultiDeviceBackend.targetId(profile) }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = profile.enabled, onCheckedChange = { value -> if (value) enable(profile) else manager.disconnect(profile) },
-                    modifier = Modifier.semantics { contentDescription = "Enable ${profile.name} · ${profile.network.label} · ${profile.transport.displayName()}" })
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(profile.name, style = MaterialTheme.typography.bodyLarge)
-                    Text("${profile.network.label} · ${profile.transport.displayName()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    if (profile.transport != ConnectionProfileStore.Transport.USB) Text(profile.address, style = MaterialTheme.typography.bodySmall)
-                    else io.dualmesh.app.transport.UsbRadioTarget.parse(profile.address).getOrNull()?.let { target ->
-                        Text("${target.serial ?: "%04x:%04x".format(target.vendor, target.product)} · port ${target.port + 1}", style = MaterialTheme.typography.bodySmall)
+        val targetId = MultiDeviceBackend.targetId(profile)
+        val connection = connections.firstOrNull { MultiDeviceBackend.targetId(it.profile) == targetId }
+        val ownNode = ownNodeFor(nodes, targetId)
+        val status = connectionStatus(profile.enabled, savedProfile, connection?.state, connection?.retryAtMillis, now)
+        val toneColor = when (status.tone) {
+            StatusTone.GOOD -> SignalGreen
+            StatusTone.BUSY -> WarningAmber
+            StatusTone.WARN -> SignalRed
+            StatusTone.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = ModalSurface,
+            border = BorderStroke(1.5.dp, if (status.tone == StatusTone.IDLE) MaterialTheme.colorScheme.outlineVariant else toneColor.copy(alpha = 0.6f)),
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ownNode != null) NodeChip(ownNode) else MeshTag(profile.network)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(profile.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        val detail = if (profile.transport != ConnectionProfileStore.Transport.USB) profile.address
+                            else io.dualmesh.app.transport.UsbRadioTarget.parse(profile.address).getOrNull()?.let { target ->
+                                "${target.serial ?: "%04x:%04x".format(target.vendor, target.product)} · port ${target.port + 1}"
+                            }.orEmpty()
+                        Text("${profile.network.label} · ${profile.transport.displayName()} · $detail", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
-                    Text(when {
-                        !profile.enabled -> if (savedProfile) "Automatic reconnect off" else "Available"
-                        connection?.state == ConnectionState.CONNECTED -> "Connected · reconnect enabled"
-                        connection?.state == ConnectionState.CONNECTING -> "Connecting…"
-                        connection?.retryAtMillis != null -> "Reconnect in ${((connection.retryAtMillis - now) / 1000).coerceAtLeast(0)}s"
-                        else -> "Waiting to reconnect"
-                    }, style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = profile.enabled, onCheckedChange = { value -> if (value) enable(profile) else manager.disconnect(profile) },
+                        modifier = Modifier.semantics { contentDescription = "Enable ${profile.name} · ${profile.network.label} · ${profile.transport.displayName()}" })
+                }
+                Text(status.label, style = MaterialTheme.typography.labelLarge, color = toneColor)
+                connection?.mqttProxyStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                connection?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    if (profile.enabled) {
+                        if (connection?.state != ConnectionState.CONNECTED) OutlinedButton(onClick = { enable(profile) }) { Text("Retry") }
+                        if (connection?.isOutbound == true) {
+                            Text("✓ Used for messages", style = MaterialTheme.typography.labelLarge, color = SignalGreen)
+                        } else {
+                            FilledTonalButton(onClick = { error = manager.selectDevice(profile).exceptionOrNull()?.message }, enabled = connection != null) { Text("Use for messages") }
+                        }
+                    } else if (savedProfile) TextButton(onClick = { manager.forgetConnection(profile) }) { Text("Forget", color = MaterialTheme.colorScheme.error) }
                 }
             }
-            connection?.mqttProxyStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            connection?.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                if (profile.enabled) {
-                    if (connection?.state != ConnectionState.CONNECTED) TextButton(onClick = { enable(profile) }) { Text("Retry") }
-                    TextButton(onClick = { error = manager.selectDevice(profile).exceptionOrNull()?.message }, enabled = connection != null && !connection.isOutbound) {
-                        Text(if (connection?.isOutbound == true) "Used for messages" else "Use for messages")
-                    }
-                } else if (savedProfile) TextButton(onClick = { manager.forgetConnection(profile) }) { Text("Forget") }
-            }
         }
-        HorizontalDivider(thickness = 0.5.dp)
     }
     ScreenPresentation(embedded, onDismiss) {
         MaterialTheme(typography = Typography()) {
@@ -101,7 +117,7 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
                 Column(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.safeDrawingPadding())) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!embedded) TextButton(onClick = onDismiss) { Text("‹ Back") }
-                        Text("Radio connections", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        Text("Connections", Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(transport == null, { transport = null }, label = { Text("All") })
@@ -111,24 +127,28 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
                         FilterChip(network == null, { network = null }, label = { Text("Both meshes") })
                         MeshNetwork.entries.forEach { value -> FilterChip(network == value, { network = value }, label = { Text(if (value == MeshNetwork.MESHCORE) "MC" else "MT") }) }
                     }
-                    OutlinedTextField(query, { query = it }, label = { Text("Find radio") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+                    TextField(
+                        query, { query = it }, placeholder = { Text("Find radio") }, singleLine = true, shape = RoundedCornerShape(50),
+                        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (transport == null || transport == ConnectionProfileStore.Transport.BLE) TextButton(onClick = requestScan, enabled = !scanning) { Text(if (scanning) "Scanning…" else "Scan Bluetooth") }
-                        if (transport == null || transport == ConnectionProfileStore.Transport.TCP) TextButton(onClick = { addTcp = true }) { Text("Add Wi-Fi radio") }
-                        if (transport == ConnectionProfileStore.Transport.USB) TextButton(onClick = { manager.usbRadios.refresh() }) { Text("Refresh USB") }
+                        if (transport == null || transport == ConnectionProfileStore.Transport.BLE) FilledTonalButton(onClick = requestScan, enabled = !scanning) { Text(if (scanning) "Scanning…" else "Scan Bluetooth") }
+                        if (transport == null || transport == ConnectionProfileStore.Transport.TCP) FilledTonalButton(onClick = { addTcp = true }) { Text("Add Wi-Fi radio") }
+                        if (transport == ConnectionProfileStore.Transport.USB) FilledTonalButton(onClick = { manager.usbRadios.refresh() }) { Text("Refresh USB") }
                     }
                     Text("Enable up to four radios per mesh. Each receives independently; choose one per mesh for messages.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     (error ?: connectionNotice ?: usbMessage)?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     LazyColumn(Modifier.weight(1f)) {
-                        if (saved.isNotEmpty()) item { Text("Saved radios", Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
+                        if (saved.isNotEmpty()) item { NodeSectionHeader("Saved radios") }
                         items(saved, key = { "saved:${MultiDeviceBackend.targetId(it)}" }) { RadioRow(it, true) }
                         if (transport == null || transport == ConnectionProfileStore.Transport.BLE) {
-                            if (bluetooth.isNotEmpty()) item { Text("Nearby Bluetooth", Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
+                            if (bluetooth.isNotEmpty()) item { NodeSectionHeader("Nearby Bluetooth") }
                             items(bluetooth, key = { "ble:${it.address}" }) { RadioRow(it, false) }
                             if (transport == ConnectionProfileStore.Transport.BLE && bluetooth.isEmpty() && saved.isEmpty()) item { Text("No radios found. Turn on Bluetooth and scan, or check saved radio filters.", Modifier.padding(16.dp)) }
                         }
                         if (transport == null || transport == ConnectionProfileStore.Transport.USB) {
-                            if (serial.isNotEmpty()) item { Text("Attached USB radios", Modifier.padding(16.dp), style = MaterialTheme.typography.titleSmall) }
+                            if (serial.isNotEmpty()) item { NodeSectionHeader("Attached USB radios") }
                             items(serial, key = { "usb:${it.target.encode()}" }) { device ->
                                 ListItem(headlineContent = { Text(device.name) }, supportingContent = { Text(if (device.authorized) "Choose the firmware protocol" else "USB access permission required") }, trailingContent = { TextButton(onClick = { usbChoice = device }) { Text("Connect") } })
                             }

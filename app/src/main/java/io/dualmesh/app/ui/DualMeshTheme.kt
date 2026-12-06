@@ -1,6 +1,5 @@
 package io.dualmesh.app.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -12,59 +11,61 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal val NeonBlue = Color(0xFF45D8FF)
-internal val NeonViolet = Color(0xFF8B7CFF)
-internal val SignalGreen = Color(0xFF47F7B1)
-internal val WarningAmber = Color(0xFFFFC857)
-internal val SignalRed = Color(0xFFFF6482)
-internal val GlassSurface = Color(0xD914213A)
-internal val GlassSurfaceStrong = Color(0xF0162540)
-internal val ModalSurface = Color(0xFF0B172D)
-internal val GlassOutline = Color(0x4D78CFFF)
-internal val MutedStarlight = Color(0xFF9FB3CE)
+// Palette modelled on the Meshtastic Android dark theme: flat neutral surfaces with a green primary.
+// The historical names are kept so existing call sites read the same.
+internal val NeonBlue = Color(0xFF67EA94)          // primary accent (links, actions)
+internal val NeonViolet = Color(0xFFB0C6FF)        // secondary accent (MeshCore highlights)
+internal val SignalGreen = Color(0xFF67EA94)       // good / connected / delivered
+internal val WarningAmber = Color(0xFFE8A33E)      // queued / connecting / fair
+internal val SignalRed = Color(0xFFE05252)         // error / bad
+internal val GlassSurface = Color(0xFF242533)      // surface container
+internal val GlassSurfaceStrong = Color(0xFF2C2D3C) // surface container high
+internal val ModalSurface = Color(0xFF242533)      // cards and sheets
+internal val GlassOutline = Color(0xFF45464F)
+internal val MutedStarlight = Color(0xFFC6C6D4)    // on-surface variant
 
-private val DeepSpaceTop = Color(0xFF040818)
-private val DeepSpaceMiddle = Color(0xFF061125)
-private val DeepSpaceBottom = Color(0xFF02050E)
+private val AppBackground = Color(0xFF1A1B26)
 
 private val DualMeshColors = darkColorScheme(
     primary = NeonBlue,
-    onPrimary = Color(0xFF001821),
-    primaryContainer = Color(0xD90A4C78),
-    onPrimaryContainer = Color(0xFFD7F6FF),
-    inversePrimary = Color(0xFF00658B),
-    secondary = NeonViolet,
-    onSecondary = Color(0xFF100A32),
-    secondaryContainer = Color(0xD9362E69),
-    onSecondaryContainer = Color(0xFFE8E3FF),
-    tertiary = SignalGreen,
-    onTertiary = Color(0xFF002118),
-    background = DeepSpaceTop,
-    onBackground = Color(0xFFF2F7FF),
-    surface = GlassSurface,
-    onSurface = Color(0xFFF2F7FF),
-    surfaceVariant = Color(0xDE17243E),
+    onPrimary = Color(0xFF003919),
+    primaryContainer = Color(0xFF00522A),
+    onPrimaryContainer = Color(0xFFB5F5CE),
+    inversePrimary = Color(0xFF2D8F52),
+    secondary = Color(0xFFC5C5DA),
+    onSecondary = Color(0xFF2E2F3F),
+    secondaryContainer = Color(0xFF3A3B4C),
+    onSecondaryContainer = Color(0xFFE1E1F6),
+    tertiary = NeonViolet,
+    onTertiary = Color(0xFF002E69),
+    background = AppBackground,
+    onBackground = Color(0xFFECEDF3),
+    surface = AppBackground,
+    onSurface = Color(0xFFECEDF3),
+    surfaceVariant = GlassSurfaceStrong,
     onSurfaceVariant = MutedStarlight,
-    outline = Color(0xFF58708F),
-    outlineVariant = Color(0x6658708F),
-    error = SignalRed,
-    onError = Color(0xFF2C0010),
+    surfaceContainerLowest = Color(0xFF15161F),
+    surfaceContainerLow = Color(0xFF1F2029),
+    surfaceContainer = GlassSurface,
+    surfaceContainerHigh = GlassSurfaceStrong,
+    surfaceContainerHighest = Color(0xFF36374A),
+    outline = Color(0xFF8F909E),
+    outlineVariant = GlassOutline,
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
 )
 
 private val BaseTypography = Typography()
 private val DualMeshTypography = Typography(
     titleLarge = BaseTypography.titleLarge.copy(
-        fontSize = 28.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.4).sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        fontWeight = FontWeight.Medium,
     ),
     titleMedium = BaseTypography.titleMedium.copy(
         fontSize = 18.sp,
@@ -110,69 +111,11 @@ internal fun DualMeshTheme(content: @Composable () -> Unit) {
     )
 }
 
+/** Flat app background (formerly a starfield gradient). */
 @Composable
 internal fun SpaceBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(DeepSpaceTop, DeepSpaceMiddle, DeepSpaceBottom),
-                ),
-            ),
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val blueCenter = Offset(size.width * 0.92f, size.height * 0.12f)
-            val blueRadius = size.width * 0.78f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(NeonBlue.copy(alpha = 0.16f), Color.Transparent),
-                    center = blueCenter,
-                    radius = blueRadius,
-                ),
-                radius = blueRadius,
-                center = blueCenter,
-            )
-
-            val violetCenter = Offset(size.width * 0.02f, size.height * 0.55f)
-            val violetRadius = size.width * 0.62f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(NeonViolet.copy(alpha = 0.10f), Color.Transparent),
-                    center = violetCenter,
-                    radius = violetRadius,
-                ),
-                radius = violetRadius,
-                center = violetCenter,
-            )
-
-            val stars = listOf(
-                0.08f to 0.10f,
-                0.23f to 0.18f,
-                0.43f to 0.09f,
-                0.64f to 0.21f,
-                0.82f to 0.31f,
-                0.14f to 0.39f,
-                0.37f to 0.47f,
-                0.71f to 0.52f,
-                0.91f to 0.61f,
-                0.28f to 0.67f,
-                0.56f to 0.74f,
-                0.11f to 0.83f,
-                0.76f to 0.88f,
-                0.94f to 0.96f,
-            )
-            stars.forEachIndexed { index, (x, y) ->
-                drawCircle(
-                    color = Color.White.copy(alpha = if (index % 3 == 0) 0.20f else 0.10f),
-                    radius = if (index % 4 == 0) 1.8f else 1.1f,
-                    center = Offset(size.width * x, size.height * y),
-                )
-            }
-        }
-        content()
-    }
+    Box(modifier = modifier.fillMaxSize().background(AppBackground), content = content)
 }

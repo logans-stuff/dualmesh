@@ -44,10 +44,18 @@ def bounds(node):
 
 
 def find(root, text, bottom=False):
-    candidates = [n for n in root.iter("node") if n.get("package") == PACKAGE and n.get("text") == text]
+    # Unselected bottom-bar tabs show only an icon, so also match accessibility labels.
+    candidates = [n for n in root.iter("node") if n.get("package") == PACKAGE and text in (n.get("text"), n.get("content-desc"))]
     if not candidates:
         raise RuntimeError(f"Missing fixture control: {text}")
     return max(candidates, key=lambda n: bounds(n)[1]) if bottom else candidates[0]
+
+
+def find_described(root, description):
+    for node in root.iter("node"):
+        if node.get("package") == PACKAGE and node.get("content-desc") == description:
+            return node
+    raise RuntimeError(f"Missing fixture control: {description}")
 
 
 def tap(node):
@@ -191,7 +199,9 @@ try:
     tab("Map")
     time.sleep(4)  # Allow the public basemap tiles to arrive before the screenshot.
     capture("phone-map.png")
-    tap(find(snapshot(), "Filters"))
+    # Map controls are icon buttons; find the filter control by its accessibility label.
+    tap(find_described(snapshot(), "Filters"))
+    time.sleep(1)
     capture("phone-map-filters.png")
     back()
     tab("Connections")

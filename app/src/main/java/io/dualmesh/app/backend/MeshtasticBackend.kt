@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import okio.ByteString.Companion.toByteString
 import org.meshtastic.proto.Data
+import org.meshtastic.proto.Telemetry
 import org.meshtastic.proto.Constants
 import org.meshtastic.proto.Channel
 import org.meshtastic.proto.Config
@@ -118,7 +119,7 @@ class MeshtasticBackend(
         readyNode = { myNodeNum.takeIf { configReady && _connectionState.value == ConnectionState.CONNECTED && !settingsController.radioSettings.value.busy } },
         localUser = { settingsController.ownerUser() ?: ownUsers[myNodeNum] },
         channel = { destination -> _nodes.value.firstOrNull { it.id == destination.toUInt().toString() }?.channel ?: _selectedChannel.value },
-        hopLimit = { loraConfig?.hop_limit ?: 3 },
+        hopLimit = { configuredHopLimit() },
         scheduler = SettingsScheduler { delay, action ->
             val callback = Runnable(action)
             mainHandler.postDelayed(callback, delay)
@@ -134,6 +135,7 @@ class MeshtasticBackend(
     val mqttProxyStatus: StateFlow<String> = mqttProxy.status
     private var mqttConfig: ModuleConfig.MQTTConfig? = null
     private var loraConfig: Config.LoRaConfig? = null
+    private fun configuredHopLimit(): Int = io.dualmesh.app.protocol.meshtasticHopLimit(loraConfig?.hop_limit)
     private val mqttChannels = mutableMapOf<Int, Channel>()
     private val handshakeTimeout = Runnable {
         if (_connectionState.value == ConnectionState.CONNECTING) {
@@ -238,8 +240,8 @@ class MeshtasticBackend(
             channel = channel,
             decoded = data,
             id = packetId,
-            hop_limit = loraConfig?.hop_limit ?: 3,
-            hop_start = loraConfig?.hop_limit ?: 3,
+            hop_limit = configuredHopLimit(),
+            hop_start = configuredHopLimit(),
             want_ack = true,
         )
         if (!sendTransport(ToRadio(packet = packet).encode())) {
@@ -286,8 +288,8 @@ class MeshtasticBackend(
             channel = 0,
             decoded = data,
             id = packetId,
-            hop_limit = loraConfig?.hop_limit ?: 3,
-            hop_start = loraConfig?.hop_limit ?: 3,
+            hop_limit = configuredHopLimit(),
+            hop_start = configuredHopLimit(),
             want_ack = true,
         )
         if (!sendTransport(ToRadio(packet = packet).encode())) {
@@ -316,7 +318,7 @@ class MeshtasticBackend(
         }
         val packet = runCatching {
             io.dualmesh.app.protocol.meshtasticReactionPacket(message, emoji, myNodeNum,
-                Random.nextInt(1, Int.MAX_VALUE), loraConfig?.hop_limit ?: 3)
+                Random.nextInt(1, Int.MAX_VALUE), configuredHopLimit())
         }.getOrElse { return Result.failure(it) }
         if (_channels.value.none { it.index == packet.channel }) {
             return Result.failure(IllegalStateException("The original channel is no longer enabled on this radio"))
@@ -354,20 +356,12 @@ class MeshtasticBackend(
             startedAtMillis = System.currentTimeMillis(),
             detail = "Waiting for the Meshtastic route discovery response.",
         )
-        val data = Data(
-            portnum = PortNum.TRACEROUTE_APP,
-            want_response = true,
-            dest = destination,
-        )
-        val packet = MeshPacket(
+        val packet = io.dualmesh.app.protocol.meshtasticTraceRoutePacket(
             from = myNodeNum,
-            to = destination,
+            destination = destination,
             channel = target?.channel ?: 0,
-            decoded = data,
-            id = packetId,
-            hop_limit = 3,
-            hop_start = 3,
-            want_ack = true,
+            packetId = packetId,
+            hopLimit = configuredHopLimit(),
         )
         pendingTraces[packetId] = result
         _traceRouteResults.tryEmit(result)
@@ -505,6 +499,8 @@ class MeshtasticBackend(
                         .times(1000),
                     snr = nodeInfo.snr,
                     hopsAway = nodeInfo.hops_away,
+                    batteryLevel = nodeInfo.device_metrics?.battery_level?.takeIf { it > 0 },
+                    batteryVoltage = nodeInfo.device_metrics?.voltage?.takeIf { it > 0f },
                     latitude = nodeInfo.position?.latitude_i?.div(10_000_000.0),
                     longitude = nodeInfo.position?.longitude_i?.div(10_000_000.0),
                     altitudeMeters = nodeInfo.position?.altitude,
@@ -527,7 +523,7 @@ class MeshtasticBackend(
             myNodeNum = it.my_node_num
             _nodes.value = _nodes.value.map { node ->
                 if (parseNodeId(node.id) == myNodeNum) {
-                    node.copy(messageable = false)
+                    node.copy(messageable = false, localRadio = true)
                 } else {
                     node
                 }
@@ -542,6 +538,7 @@ class MeshtasticBackend(
             val preferred = _channels.value.firstOrNull { it.role == Channel.Role.PRIMARY.name }
                 ?: _channels.value.firstOrNull()
             preferred?.let { _selectedChannel.value = it.index }
+            settingsController.configReceived(ownUsers[myNodeNum])
             if (myNodeNum != 0) markConnected()
         }
         val packet = fromRadio.packet ?: return
@@ -552,6 +549,12 @@ class MeshtasticBackend(
             PortNum.POSITION_APP -> {
                 runCatching { Position.ADAPTER.decode(decoded.payload) }
                     .onSuccess { position -> updatePosition(packet, position) }
+                return
+            }
+            PortNum.TELEMETRY_APP -> {
+                runCatching { Telemetry.ADAPTER.decode(decoded.payload) }.getOrNull()?.device_metrics?.let { metrics ->
+                    updateBattery(packet, metrics.battery_level, metrics.voltage)
+                }
                 return
             }
             PortNum.NODEINFO_APP -> {
@@ -685,10 +688,29 @@ class MeshtasticBackend(
         )
     }
 
+    private fun updateBattery(packet: MeshPacket, level: Int?, voltage: Float?) {
+        val batteryLevel = level?.takeIf { it > 0 }
+        val batteryVoltage = voltage?.takeIf { it > 0f }
+        if (batteryLevel == null && batteryVoltage == null) return
+        val nodeNum = packet.from
+        val id = nodeNum.toUInt().toString()
+        updateNode(
+            MeshNode(
+                network = network,
+                id = id,
+                name = _nodes.value.firstOrNull { it.id == id }?.name ?: nodeLabel(nodeNum),
+                batteryLevel = batteryLevel,
+                batteryVoltage = batteryVoltage,
+                lastHeardMillis = packetTimeMillis(packet),
+                source = "Meshtastic TELEMETRY_APP",
+            ),
+        )
+    }
+
     private fun updateNode(incoming: MeshNode) {
         if (incoming.id == "0") return
         val node = if (myNodeNum != 0 && parseNodeId(incoming.id) == myNodeNum) {
-            incoming.copy(messageable = false)
+            incoming.copy(messageable = false, localRadio = true)
         } else {
             incoming
         }
@@ -705,6 +727,9 @@ class MeshtasticBackend(
                 channel = node.channel ?: existing.channel,
                 viaMqtt = node.viaMqtt ?: existing.viaMqtt,
                 messageable = node.messageable ?: existing.messageable,
+                localRadio = node.localRadio || existing.localRadio,
+                batteryLevel = node.batteryLevel ?: existing.batteryLevel,
+                batteryVoltage = node.batteryVoltage ?: existing.batteryVoltage,
                 flags = node.flags ?: existing.flags,
                 lastHeardMillis = maxOf(existing.lastHeardMillis, node.lastHeardMillis),
                 snr = node.snr ?: existing.snr,

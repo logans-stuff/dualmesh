@@ -24,6 +24,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -86,6 +89,13 @@ class DualMeshManager(private val context: Context) {
     private val _messages = MutableStateFlow<List<UnifiedMessage>>(emptyList())
     val messages: StateFlow<List<UnifiedMessage>> = _messages.asStateFlow()
 
+    private val unreadStore = UnreadStore(context)
+    private val _unread = MutableStateFlow(unreadStore.load())
+    /** Total unread incoming messages across every radio and conversation. */
+    val unreadCount: StateFlow<Int> = _unread
+        .map { unread -> unread.values.sumOf { it.size } }
+        .stateIn(scope, SharingStarted.Eagerly, _unread.value.values.sumOf { it.size })
+
     private val _nodes = MutableStateFlow<List<MeshNode>>(emptyList())
     val nodes: StateFlow<List<MeshNode>> = _nodes.asStateFlow()
 
@@ -122,6 +132,15 @@ class DualMeshManager(private val context: Context) {
         _connectionHistory.asStateFlow()
 
     init {
+        scope.launch {
+            messageEvents.collect { message ->
+                val updated = addUnread(_unread.value, message)
+                if (updated != _unread.value) {
+                    _unread.value = updated
+                    unreadStore.save(updated)
+                }
+            }
+        }
         scope.launch {
             val storedMessages = runCatching { messageStore.loadMessages() }
                 .onFailure { Log.e(TAG, "Unable to load message history", it) }
@@ -294,6 +313,15 @@ class DualMeshManager(private val context: Context) {
             refreshConnectionHistory()
         }
         return result
+    }
+
+    /** Called while a conversation is visible on screen. */
+    fun markConversationRead(network: MeshNetwork, deviceId: String, conversationId: String) {
+        val updated = markConversationRead(_unread.value, network, deviceId, conversationId)
+        if (updated != _unread.value) {
+            _unread.value = updated
+            unreadStore.save(updated)
+        }
     }
 
     fun selectChannel(network: MeshNetwork, index: Int) {
@@ -541,6 +569,10 @@ class DualMeshManager(private val context: Context) {
             channel = incoming.channel ?: existing.channel,
             viaMqtt = incoming.viaMqtt ?: existing.viaMqtt,
             messageable = incoming.messageable ?: existing.messageable,
+            // Live radio data is authoritative: a node stops being "ours" once the radio says so.
+            localRadio = incoming.localRadio,
+            batteryLevel = incoming.batteryLevel ?: existing.batteryLevel,
+            batteryVoltage = incoming.batteryVoltage ?: existing.batteryVoltage,
             flags = incoming.flags ?: existing.flags,
             lastHeardMillis = maxOf(existing.lastHeardMillis, incoming.lastHeardMillis),
             snr = incoming.snr ?: existing.snr,

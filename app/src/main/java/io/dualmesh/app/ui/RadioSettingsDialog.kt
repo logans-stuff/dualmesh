@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.dualmesh.app.R
+import io.dualmesh.app.model.MeshNetwork
 import io.dualmesh.app.settings.RadioSetting
 import io.dualmesh.app.settings.RadioSettingsAccess
 import io.dualmesh.app.settings.RadioSettingsSection
@@ -33,19 +36,25 @@ import io.dualmesh.app.settings.SettingKind
 @Composable
 internal fun RadioSettingsDialog(
     access: RadioSettingsAccess,
+    network: MeshNetwork,
     radioName: String,
     connected: Boolean,
     onDismiss: () -> Unit,
 ) {
     val state by access.radioSettings.collectAsStateWithLifecycle()
-    var selected by remember(access) { mutableStateOf<RadioSettingsSection?>(null) }
+    var selected by remember(access) { mutableStateOf<SettingsEntry.Section?>(null) }
+    var channelsOpen by remember(access) { mutableStateOf(false) }
     var editRevision by remember(access) { mutableLongStateOf(0) }
     var query by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val navigateBack: () -> Unit = {
-        if (selected != null) { selected = null; error = null } else onDismiss()
+        when {
+            selected != null -> { selected = null; error = null }
+            channelsOpen -> channelsOpen = false
+            else -> onDismiss()
+        }
     }
     LaunchedEffect(access) { access.ensureSettingsLoaded().onFailure { error = it.message } }
     LaunchedEffect(state.busy, state.status) {
@@ -54,6 +63,8 @@ internal fun RadioSettingsDialog(
             if (state.error == null) selected = null
         }
     }
+    val groups = remember(state.sections, network) { settingsCatalog(network, state.sections) }
+    val open: (SettingsEntry.Section) -> Unit = { selected = it; editRevision = state.revision; error = null }
     // The dialog owns Android's back callback. Both the edge gesture and toolbar navigate
     // up one settings page; only backing out of the section list closes settings.
     Dialog(
@@ -66,69 +77,79 @@ internal fun RadioSettingsDialog(
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = navigateBack, modifier = Modifier.semantics { contentDescription = "Back" }) {
-                            Text("‹", fontSize = 32.sp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = navigateBack) {
+                            Icon(painterResource(R.drawable.ic_set_back), contentDescription = "Back")
                         }
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                            Text(selected?.title ?: "Radio settings", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(radioName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(selected?.title ?: if (channelsOpen) "Channels" else radioName,
+                                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (selected == null && !channelsOpen) "${network.label} settings" else "$radioName · ${network.label}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (selected == null) TextButton(enabled = connected && !state.busy, onClick = {
+                        if (selected == null) IconButton(enabled = connected && !state.busy, onClick = {
                             error = null
                             access.refreshSettings().onFailure { error = it.message }
-                        }) { Text("Refresh") }
-                        Spacer(Modifier.width(8.dp))
+                        }) { Icon(painterResource(R.drawable.ic_set_refresh), contentDescription = "Refresh") }
                     }
-                    HorizontalDivider()
                     if (!connected || state.busy || state.status.startsWith("Saved")) {
                         Text(
                             if (connected) state.status else "Disconnected. Reconnect and refresh to save.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
                     }
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     (error ?: state.error)?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                     }
-                    if (selected == null) {
-                        OutlinedTextField(
+                    val current = selected
+                    if (current == null) {
+                        val enabled = connected && !state.busy
+                        if (!channelsOpen) OutlinedTextField(
                             value = query, onValueChange = { query = it }, placeholder = { Text("Search settings") },
-                            singleLine = true, textStyle = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            singleLine = true, textStyle = MaterialTheme.typography.bodyMedium, shape = RoundedCornerShape(28.dp),
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_set_search), contentDescription = null) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                             trailingIcon = { if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text("Clear") } },
                         )
-                        val sections = state.sections.filter { section ->
-                            query.isBlank() || section.title.contains(query, true) || section.fields.any { it.label.contains(query, true) }
-                        }
                         LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 16.dp)) {
-                            itemsIndexed(sections, key = { _, section -> section.id }) { index, section ->
-                                val group = sectionGroup(section.id)
-                                if (index == 0 || sectionGroup(sections[index - 1].id) != group) {
-                                    Text(group, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+                            when {
+                                channelsOpen -> {
+                                    val channels = groups.flatMap { it.entries }.filterIsInstance<SettingsEntry.Channels>().firstOrNull()?.sections.orEmpty()
+                                    item { SectionEntries(null, channels, enabled, open) }
                                 }
-                                SettingsPreferenceRow(
-                                    title = section.title.removePrefix("Module · "),
-                                    summary = "${section.fields.count { it.kind != SettingKind.READ_ONLY }} settings",
-                                    enabled = connected && !state.busy,
-                                    onClick = { selected = section; editRevision = state.revision; error = null },
-                                ) { Text("›", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                query.isNotBlank() -> {
+                                    val matches = searchSettings(groups, query)
+                                    if (matches.isNotEmpty()) item { SectionEntries("Results", matches, enabled, open) }
+                                    else item { Text("No settings match “$query”.", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium) }
+                                }
+                                else -> items(groups, key = { it.title }) { group ->
+                                    SettingsGroupCard(group.title) {
+                                        group.entries.forEach { entry ->
+                                            when (entry) {
+                                                is SettingsEntry.Section -> SettingsRow(entry.title, entry.icon.drawable(), enabled = enabled, onClick = { open(entry) })
+                                                is SettingsEntry.Channels -> SettingsRow(entry.title, entry.icon.drawable(),
+                                                    summary = "${entry.sections.size} channel${if (entry.sections.size == 1) "" else "s"}",
+                                                    enabled = enabled, onClick = { channelsOpen = true })
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            if (sections.isEmpty() && !state.busy) item {
-                                Text("No settings available. Connect the radio and tap Refresh.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                            if (state.sections.isEmpty() && !state.busy) item {
+                                Text("No settings available. Connect the radio and tap Refresh.", Modifier.padding(20.dp), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     } else {
-                        key(selected!!.id, editRevision) {
+                        key(current.section.id, editRevision) {
                             RadioSettingsEditor(
-                                section = selected!!,
+                                section = current.section,
                                 enabled = connected && !state.busy && !saving,
                                 onSave = { changes ->
                                     error = null
-                                    access.saveSettings(selected!!.id, changes, editRevision)
+                                    access.saveSettings(current.section.id, changes, editRevision)
                                         .onSuccess { saving = true }
                                         .onFailure { error = it.message ?: "Could not save settings" }
                                 },
@@ -141,10 +162,28 @@ internal fun RadioSettingsDialog(
     }
 }
 
-private fun sectionGroup(id: String): String = when {
-    id.startsWith("module:") -> "Modules"
-    id.startsWith("channel:") -> "Channels"
-    else -> "Radio configuration"
+/**
+ * Channel row summary: its name when the title lacks it (MeshCore titles are just "Channel N"),
+ * otherwise Meshtastic's role, since an unnamed primary uses the modem preset's name.
+ */
+internal fun channelSummary(entry: SettingsEntry.Section): String? {
+    if (!entry.section.id.startsWith("channel:")) return null
+    val fields = entry.section.fields
+    val name = fields.firstOrNull { it.id == "name" || it.id.endsWith(".name") }?.value?.takeIf { it.isNotBlank() }
+    val role = fields.firstOrNull { it.id == "role" }?.value
+    return when {
+        role == "DISABLED" -> "Disabled"
+        name != null -> name.takeUnless { entry.title.contains(it) } ?: role?.lowercase()?.replaceFirstChar(Char::uppercase)
+        role == "PRIMARY" -> "Primary · modem preset name"
+        else -> "Unnamed"
+    }
+}
+
+@Composable
+private fun SectionEntries(title: String?, entries: List<SettingsEntry.Section>, enabled: Boolean, open: (SettingsEntry.Section) -> Unit) {
+    SettingsGroupCard(title) {
+        entries.forEach { entry -> SettingsRow(entry.title, entry.icon.drawable(), summary = channelSummary(entry), enabled = enabled, onClick = { open(entry) }) }
+    }
 }
 
 @Composable
@@ -153,31 +192,16 @@ private fun ColumnScope.RadioSettingsEditor(section: RadioSettingsSection, enabl
     var editing by remember(section) { mutableStateOf<RadioSetting?>(null) }
     val changes = values.filter { (id, value) -> section.fields.first { it.id == id }.value != value }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
-        items(section.fields, key = { it.id }) { field ->
-            val value = values[field.id].orEmpty()
-            if (field.kind == SettingKind.BOOLEAN) {
-                val checked = value == "true"
-                SettingsPreferenceRow(
-                    title = field.label, summary = field.help.ifEmpty { if (checked) "Enabled" else "Disabled" },
-                    enabled = enabled, checked = checked,
-                    onToggle = { values = values + (field.id to it.toString()) },
-                ) { Switch(checked = checked, onCheckedChange = null, enabled = enabled) }
-            } else {
-                val summary = when {
-                    field.kind == SettingKind.SECRET && value.isNotEmpty() -> "••••••••"
-                    value.isEmpty() -> "Not set"
-                    else -> value.replace('\n', ' ')
-                }
-                SettingsPreferenceRow(title = field.label, summary = summary,
-                    enabled = enabled && field.kind != SettingKind.READ_ONLY,
-                    onClick = if (field.kind == SettingKind.READ_ONLY) null else { { editing = field } },
-                ) { if (field.kind != SettingKind.READ_ONLY) Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item {
+            SettingsGroupCard(null) {
+                section.fields.forEach { field -> FieldRow(field, values[field.id].orEmpty(), enabled,
+                    onToggle = { values = values + (field.id to it.toString()) }, onEdit = { editing = field }) }
             }
         }
         item {
             Text("Changes apply when you tap Save. Radio changes may disconnect the node.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp))
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
         }
     }
     HorizontalDivider()
@@ -195,31 +219,21 @@ private fun ColumnScope.RadioSettingsEditor(section: RadioSettingsSection, enabl
 }
 
 @Composable
-private fun SettingsPreferenceRow(
-    title: String,
-    summary: String,
-    enabled: Boolean,
-    onClick: (() -> Unit)? = null,
-    checked: Boolean? = null,
-    onToggle: ((Boolean) -> Unit)? = null,
-    trailing: @Composable () -> Unit,
-) {
-    val interaction = when {
-        checked != null && onToggle != null -> Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onToggle)
-        onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)
-        else -> Modifier
-    }
-    Column {
-        Row(Modifier.fillMaxWidth().then(interaction).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            trailing()
+private fun FieldRow(field: RadioSetting, value: String, enabled: Boolean, onToggle: (Boolean) -> Unit, onEdit: () -> Unit) {
+    if (field.kind == SettingKind.BOOLEAN) {
+        val checked = value == "true"
+        SettingsRow(field.label, icon = null, summary = field.help.ifEmpty { null }, enabled = enabled, checked = checked, onToggle = onToggle) {
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
-        HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+        return
     }
+    val summary = when {
+        field.kind == SettingKind.SECRET && value.isNotEmpty() -> "••••••••"
+        value.isEmpty() -> "Not set"
+        else -> value.replace('\n', ' ')
+    }
+    val editable = field.kind != SettingKind.READ_ONLY
+    SettingsRow(field.label, icon = null, summary = summary, enabled = enabled && editable, onClick = if (editable) onEdit else null)
 }
 
 @Composable

@@ -1,42 +1,50 @@
 # Visual design
 
-DualMesh uses a dark Android theme. The design uses a clear hierarchy, round shapes, and a small
-set of accent colors. It does not copy iOS controls.
+DualMesh uses a dark Android theme modelled on the Meshtastic Android app: flat neutral surfaces,
+a green primary, rounded cards, and a per-node identity colour. It does not copy Meshtastic's
+logo or branding, and it does not copy iOS controls.
 
 ## Colors
 
 | Name | Value | Function |
 | --- | --- | --- |
-| Deep space | `#040818` to `#02050E` | Background |
-| Neon blue | `#45D8FF` | Meshtastic and selected controls |
-| Neon violet | `#8B7CFF` | MeshCore and sent messages |
-| Signal green | `#47F7B1` | Connected state |
-| Warning amber | `#FFC857` | Connection work and privacy warnings |
-| Signal red | `#FF6482` | Errors and active packet logs |
-| Starlight | `#F2F7FF` and `#9FB3CE` | Main text and secondary text |
+| Background | `#1A1B26` | App background and surface |
+| Surface container | `#242533` / `#2C2D3C` | Cards, sheets, and section panels |
+| Primary green | `#67EA94` | Selected controls, links, connected and good states |
+| Secondary blue | `#B0C6FF` | MeshCore network highlights |
+| Amber | `#E8A33E` | Queued, connecting, and fair signal |
+| Red | `#E05252` | Errors, bad signal, and active packet logs |
+| Text | `#ECEDF3` and `#C6C6D4` | Main text and secondary text |
 
-Cards use dark blue surfaces and thin blue borders. The packet-log panel uses an opaque surface.
-This surface makes long text easy to read.
+### Node identity colour
+
+Every node has a stable colour. Meshtastic nodes use the low 24 bits of the node number;
+MeshCore nodes use the first three public-key bytes. The colour fills the node's short-name chip,
+tints its card and chat bubbles, and colours its map marker. Chip text switches between black and
+white by luminance. A small outlined **MC** or **MT** tag keeps the two meshes distinguishable.
 
 ## Layout
 
-- Persistent bottom tabs and each destination's heading provide navigation; there is no extra
-  global logo/header above the content.
+- Persistent icon bottom tabs provide navigation; only the selected tab shows its label.
 - Channels has one read-only radio/status line; connection actions are in Connections.
 - The entire chat heading opens the channel/contact selector using a small chevron.
-- Nodes, Map, Settings, and Connections each have their own destination.
+- Nodes, Map, Settings, and Connections each have their own destination. Nodes and Map show your
+  own radios' chips in the title row.
 - Settings contains layout preferences and packet logs; there is no separate View menu.
-- Sent messages use a blue and violet gradient.
-- Received messages use a dark blue surface.
+- Messages are grouped by sender. Each group starts with the sender chip, name, and time; bubbles
+  are tinted in the sender's colour with a coloured border, and grouped corners tighten.
 - Reactions use small chips below the related message.
+- The composer is a pill-shaped field with the send action inside it.
 - Green, amber, and red show status only.
 
 Phones have **Focused** and **Stacked** layouts. A display width of 720 dp or more uses the
 two-pane tablet layout.
 
-The node directory has its own tab, with full-height node details. The map uses markers colored
-by mesh technology. The directory
-shows node identity, signal data, route data, and position data.
+The node directory has its own tab. Your own radios are pinned in a **Your radios** section above
+**Mesh nodes**. Node cards show the identity chip, last heard, a hop/SNR/RSSI/quality row, and a
+hardware, role, and ID footer. Node details open as full-height section cards. The map uses
+identity-coloured chip markers, a floating control cluster, a zoom stack, and optional grouping
+of nearby markers.
 
 ## Android Auto
 

@@ -101,3 +101,19 @@ class NodeMapFiltersTest {
         assertEquals(listOf(mt), visible(listOf(mt, mc), query = "Meshtastic"))
     }
 }
+
+class ActiveFilterCountTest {
+    @Test fun `defaults count as no active filters`() {
+        assertEquals(0, activeFilterCount(NodeMapFilters(), ""))
+    }
+
+    @Test fun `each narrowing choice counts once, display options do not`() {
+        val filters = NodeMapFilters(
+            meshCore = false, onlyFavorites = true, excludeMqtt = true, lastHeardHours = 24,
+            excludedRoles = setOf("MESHTASTIC:ROUTER", "MESHTASTIC:CLIENT"), radioId = "mt",
+            showLabels = false, darkTiles = true, clusterNodes = false,
+        )
+        assertEquals(6, activeFilterCount(filters, ""))
+        assertEquals(7, activeFilterCount(filters, "west"))
+    }
+}

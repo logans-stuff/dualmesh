@@ -54,6 +54,11 @@ data class MeshNode(
     val channel: Int? = null,
     val viaMqtt: Boolean? = null,
     val messageable: Boolean? = null,
+    /** True for the connected radio's own node entry; never traced or messaged. */
+    val localRadio: Boolean = false,
+    /** Last reported battery: 0-100 percent, 101 = external power. Kept in memory only. */
+    val batteryLevel: Int? = null,
+    val batteryVoltage: Float? = null,
     val flags: Int? = null,
     val lastHeardMillis: Long = 0,
     val snr: Float? = null,

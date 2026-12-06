@@ -49,6 +49,7 @@ class NodeHistoryStore(context: Context) :
                 position_time_millis INTEGER,
                 precision_bits INTEGER,
                 source TEXT NOT NULL,
+                local_radio INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (network, device_id, node_id)
             )
             """.trimIndent(),
@@ -83,14 +84,18 @@ class NodeHistoryStore(context: Context) :
     }
 
     override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion == 1 && newVersion >= 2) {
+        if (oldVersion !in 1..2 || newVersion > DATABASE_VERSION) {
+            error("No node database migration from $oldVersion to $newVersion")
+        }
+        if (oldVersion == 1) {
             database.execSQL("ALTER TABLE nodes ADD COLUMN channel INTEGER")
             database.execSQL("ALTER TABLE nodes ADD COLUMN via_mqtt INTEGER")
             database.execSQL("ALTER TABLE nodes ADD COLUMN messageable INTEGER")
             database.execSQL("ALTER TABLE nodes ADD COLUMN flags INTEGER")
-            return
         }
-        error("No node database migration from $oldVersion to $newVersion")
+        if (newVersion >= 3) {
+            database.execSQL("ALTER TABLE nodes ADD COLUMN local_radio INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     suspend fun loadNodes(): List<MeshNode> = withContext(Dispatchers.IO) {
@@ -132,6 +137,7 @@ class NodeHistoryStore(context: Context) :
                     positionTimeMillis = cursor.longOrNull(20),
                     precisionBits = cursor.intOrNull(21),
                     source = cursor.getString(22),
+                    localRadio = cursor.getInt(23) != 0,
                 )
             }
         }
@@ -216,6 +222,7 @@ class NodeHistoryStore(context: Context) :
         put("position_time_millis", positionTimeMillis)
         put("precision_bits", precisionBits)
         put("source", source)
+        put("local_radio", if (localRadio) 1 else 0)
     }
 
     private fun android.database.Cursor.stringOrNull(index: Int): String? =
@@ -238,7 +245,7 @@ class NodeHistoryStore(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "dualmesh_nodes.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         private const val MAX_POSITION_OBSERVATIONS = 20_000
         private val NODE_COLUMNS = arrayOf(
             "network",
@@ -264,6 +271,7 @@ class NodeHistoryStore(context: Context) :
             "position_time_millis",
             "precision_bits",
             "source",
+            "local_radio",
         )
     }
 }

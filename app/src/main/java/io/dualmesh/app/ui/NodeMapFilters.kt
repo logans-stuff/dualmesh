@@ -18,6 +18,8 @@ internal data class NodeMapFilters(
     val radioId: String? = null,
     val showLabels: Boolean = true,
     val darkTiles: Boolean = false,
+    /** Group nearby map markers into count bubbles; off shows every node chip individually. */
+    val clusterNodes: Boolean = true,
 )
 
 internal fun filterMapNodes(
@@ -60,3 +62,19 @@ internal fun mapRoleKey(node: MeshNode): String = "${node.network.name}:${node.r
 private val INFRASTRUCTURE_ROLES = setOf(
     "ROUTER", "ROUTER_CLIENT", "ROUTER_LATE", "REPEATER", "ROOM", "ROOM_SERVER",
 )
+
+/** Number of narrowing filters in effect (search included); map display toggles are not filters. */
+internal fun activeFilterCount(filters: NodeMapFilters, query: String): Int = listOf(
+    !filters.meshCore || !filters.meshtastic,
+    filters.onlyFavorites,
+    !filters.includeUnknown,
+    filters.excludeMqtt,
+    filters.onlyDirect,
+    filters.onlyOnline,
+    filters.hideUnheard,
+    filters.excludeInfrastructure,
+    filters.lastHeardHours > 0,
+    filters.radioId != null,
+    filters.excludedRoles.isNotEmpty(),
+    query.isNotBlank(),
+).count { it }

@@ -2,7 +2,6 @@ package io.dualmesh.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,11 +36,7 @@ internal fun sortNodeList(nodes: List<MeshNode>, sort: NodeSort, favorites: Set<
 internal fun CompactNodeRow(node: MeshNode, favorite: Boolean = false, onFavorite: () -> Unit = {}, onClick: () -> Unit) {
     val accent = if (node.network == MeshNetwork.MESHCORE) NeonViolet else NeonBlue
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(Modifier.size(44.dp), shape = CircleShape, color = accent.copy(alpha = 0.15f), contentColor = accent) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(node.shortName?.takeIf { it.isNotBlank() }?.take(4) ?: node.name.take(3), style = MaterialTheme.typography.labelLarge, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+        NodeChip(node)
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
             Text(node.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${if (node.network == MeshNetwork.MESHCORE) "MC" else "MT"} · ${node.deviceName.ifBlank { "Saved radio" }}${node.role?.let { " · $it" }.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -111,3 +106,22 @@ internal fun NodeActionsDialog(access: NodeActions, network: MeshNetwork, radioN
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
 }
+
+internal data class OwnNodeSplit(val own: List<MeshNode>, val others: List<MeshNode>)
+
+/**
+ * Pull the connected radios' own nodes out of the directory. They are pinned above the list
+ * regardless of search and filters, and never repeated among the remote nodes.
+ */
+internal fun splitOwnNodes(all: List<MeshNode>, visible: List<MeshNode>, radioIds: Set<String>): OwnNodeSplit {
+    val own = all.filter { it.localRadio && it.deviceId in radioIds }
+        .groupBy { it.network to it.deviceId }.values.map { stale -> stale.maxBy { it.lastHeardMillis } }
+        .distinctBy { it.network to it.id }
+        .sortedWith(compareBy({ it.network.ordinal }, { it.name.lowercase(java.util.Locale.ROOT) }))
+    val ownIds = own.map { it.network to it.id }.toSet()
+    return OwnNodeSplit(own = own, others = visible.filterNot { it.localRadio || (it.network to it.id) in ownIds })
+}
+
+/** The connected radio's own node for a saved profile; the newest wins if old identities linger. */
+internal fun ownNodeFor(nodes: List<MeshNode>, deviceId: String): MeshNode? =
+    nodes.filter { it.localRadio && it.deviceId == deviceId }.maxByOrNull { it.lastHeardMillis }

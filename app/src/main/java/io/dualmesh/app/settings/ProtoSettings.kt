@@ -127,7 +127,10 @@ internal object ProtoSettings {
     fun label(value: String): String = value.split('.').joinToString(" / ") { group ->
         group.split('_').joinToString(" ") { word ->
             when (word.lowercase()) {
-                "mqtt", "gps", "gpio", "usb", "tcp", "ble", "psk", "tls", "ssid", "ntp", "lora", "pwm" -> word.uppercase()
+                "mqtt", "gps", "gpio", "usb", "tcp", "ble", "psk", "tls", "ssid", "ntp", "lora", "pwm", "tx", "rx", "ui", "pin", "hex" -> word.uppercase()
+                "mhz" -> "MHz"
+                "khz" -> "kHz"
+                "dbm" -> "dBm"
                 else -> word.replaceFirstChar(Char::uppercase)
             }
         }

@@ -43,6 +43,20 @@ internal class MeshtasticSettingsController(
         if (changed) publish()
     }
 
+    /**
+     * The radio streams every config, module config and channel during the connect handshake, which
+     * observe() has already stored. Treat that as a completed read so opening settings is instant, as in
+     * the Meshtastic app. Saving stays safe: each save re-reads the owner (fresh passkey) and the section
+     * before writing, then reads it back to verify.
+     */
+    fun configReceived(owner: User?) {
+        if (queue.busy) return
+        owner?.let { records["owner"] = it }
+        needsRefresh = false
+        state.value = state.value.copy(loadRequested = true, status = "Settings received when the radio connected.", error = null)
+        publish()
+    }
+
     fun receive(packet: MeshPacket): Boolean = queue.receive(packet)
 
     override fun refreshSettings(): Result<Unit> = runCatching {

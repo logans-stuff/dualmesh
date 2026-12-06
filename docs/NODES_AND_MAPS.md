@@ -2,19 +2,30 @@
 
 ## Node list and shared map
 
-Open the **Nodes** tab. The compact list includes
-saved nodes from both technologies and all radios. Each row shows its short-name badge, name,
-source radio, role, last heard, and available hop/SNR data. **Sort** orders by last heard, name,
+Open the **Nodes** tab. The header counts online, shown, and total nodes. The connected radios'
+own nodes are pinned under **Your radios**, whatever the search or filters; every other saved node
+from both technologies and all radios is listed under **Mesh nodes**. Each card shows the node's
+identity-coloured short-name chip, name, MC/MT tag, last heard, a hop/SNR/RSSI/quality row, and
+hardware, role, and ID. A battery line appears when the node reports one: Meshtastic nodes
+send a percentage (or external power) in node info and device telemetry. The connected MeshCore
+radio reports its battery voltage, shown with an estimated lithium-cell percentage, and its
+manufacturer model from device info. MeshCore adverts from other nodes carry no hardware model
+or battery, so those fields stay empty. **Sort** orders by last heard, name,
 hops, or signal; unknown hop/signal values sort last. Tap a row for node details and trace history.
 Back returns to the list with its scroll position preserved. Select the **Map** tab to show positions. **Both**, **MC**, and **MT** select which networks appear.
-MC markers are purple; MT markers are green. Tap a marker for its details and traceroute action.
-**Fit nodes** frames the current results; incoming updates and tab switches preserve the camera you chose.
-**Nodes** returns to the same filtered list, including nodes without valid positions. **Show on
+Markers are short-name chips in each node's identity colour; your own radios have a white outline.
+Nearby markers are grouped into numbered bubbles; tap a bubble to zoom in until it splits.
+Turn off **Group nearby nodes** under **Filters › Map display** to show every marker individually.
+Tap a marker for its details and traceroute action. The floating control cluster holds Filters,
+labels, dark map, Radio actions, **Fit all nodes**, and **Centre on my radio**; zoom buttons sit at the
+bottom right. Incoming updates and tab switches preserve the camera you chose.
+The **Nodes** tab shows the same filtered list, including nodes without valid positions. **Show on
 map** centers a positioned node. Traces always use that node's network and source radio.
 
 **Filters** contains Include unknown, Exclude MQTT, Only show direct nodes, Hide offline nodes,
 Hide unheard nodes, Exclude infrastructure, last-heard windows, individual roles, and radio
-selection. It also controls node labels and dark street tiles. Filters persist across app
+selection, grouped into section cards with an active-filter count. It also controls node labels,
+dark street tiles, and marker grouping. Filters persist across app
 restarts and apply to both the directory and markers. Search uses the same filters.
 
 An unknown MT node has no short name; an unknown MC node has no advertised name. Direct requires
@@ -193,8 +204,8 @@ The panel shows:
 - the total node count
 - the count of nodes with positions
 - a MapLibre and OpenStreetMap map
-- one marker for each positioned node
-- a search field across the enabled networks and radios
+- one identity-coloured marker for each positioned node, optionally grouped into count bubbles
+- a search field across the enabled networks and radios (on the **Nodes** tab)
 - node identity and radio data
 - grouped node details and a **Trace route** action for each available remote node.
 
@@ -226,7 +237,9 @@ Each result keeps its network, radio, target, state, times, forward hops, return
 and SNR values. An unfinished request becomes a failed result after an app restart because the old
 transport session cannot deliver its response to the new process.
 
-Meshtastic uses `TRACEROUTE_APP` and `RouteDiscovery`. Results use Meshtastic node numbers. DualMesh
+Meshtastic uses `TRACEROUTE_APP` and `RouteDiscovery`. Requests use the radio's configured LoRa hop
+limit (the firmware default of 3 until the radio reports it), so traces reach as far as messages do.
+Results use Meshtastic node numbers. DualMesh
 uses the selected radio node database to replace known numbers with names.
 
 MeshCore uses `CMD_SEND_TRACE_PATH` and `PUSH_CODE_TRACE_DATA`. Results contain short public-key

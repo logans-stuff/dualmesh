@@ -37,6 +37,31 @@ class MeshtasticSettingsControllerTest {
         assertTrue(radio.outgoing.isEmpty())
         assertEquals(cached, radio.controller.radioSettings.value)
     }
+    @Test fun `config from the connect handshake opens settings without radio reads and still saves safely`() {
+        val radio = Radio()
+        radio.controller.configReceived(radio.owner)
+        radio.controller.ensureSettingsLoaded().getOrThrow()
+        assertTrue("opening settings must not query the radio again", radio.outgoing.isEmpty())
+        val state = radio.controller.radioSettings.value
+        assertFalse(state.busy)
+        assertEquals(setOf("owner", "module:mqtt"), state.sections.map { it.id }.toSet())
+        assertEquals("Test", state.sections.first { it.id == "owner" }.fields.first { it.id == "long_name" }.value)
+
+        radio.controller.saveSettings("module:mqtt", mapOf("root" to "msh/new"), state.revision).getOrThrow()
+        radio.drain()
+        assertNull(radio.controller.radioSettings.value.error)
+        assertEquals("msh/new", radio.mqtt.root)
+        assertEquals(1, radio.writes.size)
+    }
+
+    @Test fun `handshake without owner info still opens without reads`() {
+        val radio = Radio()
+        radio.controller.configReceived(null)
+        radio.controller.ensureSettingsLoaded().getOrThrow()
+        assertTrue(radio.outgoing.isEmpty())
+        assertEquals(listOf("module:mqtt"), radio.controller.radioSettings.value.sections.map { it.id })
+    }
+
     private class Radio {
         val timer = ManualSettingsScheduler()
         val outgoing = ArrayDeque<MeshPacket>()

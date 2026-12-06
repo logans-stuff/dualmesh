@@ -8,14 +8,26 @@ The Settings tab also contains **Phone layout** (Focused/Stacked) and **Packet l
 
 ## Navigation and layout
 
-Settings use compact preference rows. Tap a value to edit it; switches change the local draft.
+Settings follow the Meshtastic app's layout: titled cards of rows, each with an icon. Meshtastic
+radios list **Radio configuration** (User, Channels, Device, Position, Power, Network, Display, LoRa,
+Bluetooth, Security) then **Module configuration** (MQTT, Serial, External Notification, Store &
+Forward, and the rest) in the Meshtastic app's order. MeshCore radios keep MeshCore's own sections,
+grouped as **Node**, **Radio**, **Contacts & privacy** and **Device**. Channels sit behind one
+**Channels** row; MeshCore channel rows show their names and Meshtastic rows show their role.
+Sections the app does not recognise still appear, after the known ones. Search matches section
+names and field labels, including channels.
+
+Inside a section, tap a value to edit it; switches change the local draft.
 The back gesture and toolbar go up one level: field editor, section, settings list, then the
 main screen. Returning to the settings list preserves its search and scroll position. **Done**
 accepts a field edit into the draft; **Save** writes the section to the radio.
 
 ## Read, edit, save
 
-The first open reads configuration and caches it for that radio connection. Reopening the
+Meshtastic radios send their whole configuration (configs, module configs and channels) during the
+connect handshake. DualMesh keeps it, with the owner from the radio's own node info, so Meshtastic
+settings open immediately without querying the radio, as in the Meshtastic app. MeshCore settings
+are read on first open (about a second). The first read caches for that radio connection. Reopening the
 editor reuses the cache or joins the read already in progress. Only **Refresh** starts another
 full read; reopening after a failed read keeps the cached values and error without retrying.
 Reconnecting clears this connection cache. Save still reads and verifies only the section being

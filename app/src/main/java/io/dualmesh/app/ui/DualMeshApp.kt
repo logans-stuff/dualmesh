@@ -1,13 +1,17 @@
 package io.dualmesh.app.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.BorderStroke
@@ -29,18 +33,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -49,14 +51,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -98,6 +97,7 @@ fun DualMeshApp(
     val selectedNetwork by manager.selectedNetwork.collectAsStateWithLifecycle()
     val messages by manager.messages.collectAsStateWithLifecycle()
     val nodes by manager.nodes.collectAsStateWithLifecycle()
+    val unreadCount by manager.unreadCount.collectAsStateWithLifecycle()
     val meshCoreState by manager.meshCore.connectionState.collectAsStateWithLifecycle()
     val meshtasticState by manager.meshtastic.connectionState.collectAsStateWithLifecycle()
     val meshCoreChannels by manager.meshCore.channels.collectAsStateWithLifecycle()
@@ -152,8 +152,15 @@ fun DualMeshApp(
                         NavigationBarItem(
                             selected = destination == tab,
                             onClick = { navigate(tab); if (tab == AppDestination.MAP) mapFocus = null },
-                            icon = { DestinationIcon(tab) },
+                            icon = {
+                                if (tab == AppDestination.CHANNELS && unreadCount > 0) {
+                                    BadgedBox(badge = { Badge { Text(if (unreadCount > 99) "99+" else "$unreadCount") } }) { DestinationIcon(tab) }
+                                } else {
+                                    DestinationIcon(tab)
+                                }
+                            },
                             label = { Text(tab.label, maxLines = 1) },
+                            alwaysShowLabel = false,
                         )
                     }
                 }
@@ -628,6 +635,12 @@ private fun NetworkPane(
             (it.deviceId == selectedDeviceId || it.deviceId.isBlank()) &&
             it.conversationId == conversationId
     }
+    // A conversation counts as read while it is on screen with the app in the foreground.
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val visible = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    LaunchedEffect(visible, network, selectedDeviceId, conversationId, conversationMessages.lastOrNull()?.id) {
+        if (visible && selectedDeviceId != null) manager.markConversationRead(network, selectedDeviceId, conversationId)
+    }
 
     Column(
         modifier = modifier
@@ -660,6 +673,7 @@ private fun NetworkPane(
         )
         MessageList(
             messages = conversationMessages,
+            nodes = nodes,
             conversationName = conversationName,
             canReact = { message ->
                 message.network == MeshNetwork.MESHTASTIC && !message.isReaction && message.id.toUIntOrNull()?.let { it != 0u } == true &&
@@ -670,7 +684,7 @@ private fun NetworkPane(
             onReact = manager::sendReaction,
             modifier = Modifier.weight(1f),
         )
-        MessageComposer(
+        PillMessageComposer(
             enabled = selectedDeviceState == ConnectionState.CONNECTED,
             maxBytes = manager.maxMessageBytes(network),
             conversationLabel = conversationName,
@@ -698,126 +712,6 @@ private fun StatusDot(state: ConnectionState) {
                 .size(7.dp)
                 .background(color, CircleShape),
         )
-    }
-}
-
-@Composable
-internal fun NodeDirectoryRow(
-    node: MeshNode,
-    traces: List<TraceRouteResult>,
-    traceEnabled: Boolean,
-    onTrace: () -> Unit,
-) {
-    val latestTrace = traces.lastOrNull()
-    var showTraceHistory by rememberSaveable(node.deviceId, node.id) {
-        mutableStateOf(false)
-    }
-    Surface(
-        color = GlassSurface,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, GlassOutline.copy(alpha = 0.7f)),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    node.name,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (node.hasPosition) {
-                    Text(
-                        "LOC",
-                        color = SignalGreen,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(
-                    onClick = onTrace,
-                    enabled = traceEnabled && latestTrace?.state != TraceRouteState.PENDING,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-                ) {
-                    Text(if (latestTrace?.state == TraceRouteState.PENDING) "Tracing" else "Trace")
-                }
-            }
-            Text(
-                buildList {
-                    add(
-                        if (node.network == MeshNetwork.MESHTASTIC) {
-                            runCatching {
-                                "!${node.id.toUInt().toString(16).padStart(8, '0')}"
-                            }.getOrDefault(node.id)
-                        } else {
-                            node.id.take(12)
-                        },
-                    )
-                    node.role?.let(::add)
-                    node.hardware?.takeUnless { it == "UNSET" }?.let(::add)
-                    node.channel?.let { add("ch $it") }
-                    if (node.viaMqtt == true) add("MQTT")
-                    node.hopsAway?.let { add("$it hops") }
-                    node.snr?.let { add("%.1f dB".format(it)) }
-                }.joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (node.hasPosition) {
-                Text(
-                    "%.6f, %.6f%s".format(
-                        node.latitude,
-                        node.longitude,
-                        node.altitudeMeters?.let { " · ${it}m" }.orEmpty(),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NeonBlue,
-                )
-            }
-            Text(
-                nodeLastSeenLabel(node),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (latestTrace != null) {
-                TraceRouteStatus(latestTrace)
-            }
-            if (traces.size > 1) {
-                TextButton(onClick = { showTraceHistory = !showTraceHistory }) {
-                    Text(
-                        if (showTraceHistory) {
-                            "Hide history"
-                        } else {
-                            "History (${traces.size})"
-                        },
-                    )
-                }
-                if (showTraceHistory) {
-                    traces.asReversed()
-                        .drop(1)
-                        .take(MAX_VISIBLE_TRACE_HISTORY)
-                        .forEach { oldTrace ->
-                            Surface(
-                                modifier = Modifier.padding(top = 4.dp),
-                                color = Color(0x66101B31),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, GlassOutline.copy(alpha = 0.5f)),
-                            ) {
-                                Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                                    TraceRouteStatus(oldTrace)
-                                }
-                            }
-                        }
-                    if (traces.size - 1 > MAX_VISIBLE_TRACE_HISTORY) {
-                        Text(
-                            "Showing the newest $MAX_VISIBLE_TRACE_HISTORY older traces.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1117,6 +1011,7 @@ private fun ConversationSelector(
 @Composable
 private fun MessageList(
     messages: List<UnifiedMessage>,
+    nodes: List<MeshNode>,
     conversationName: String,
     canReact: (UnifiedMessage) -> Boolean,
     onReact: (UnifiedMessage, String) -> Result<Unit>,
@@ -1156,158 +1051,22 @@ private fun MessageList(
         state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(
+        itemsIndexed(
             threadItems,
-            key = { "${it.message.network}:${it.message.id}" },
-        ) { item ->
-            MessageBubble(item.message, item.reactions, canReact(item.message)) { emoji -> onReact(item.message, emoji) }
-        }
-    }
-}
-
-@Composable
-private fun MessageBubble(
-    message: UnifiedMessage,
-    reactions: List<UnifiedMessage> = emptyList(),
-    canReact: Boolean = false,
-    onReact: (String) -> Result<Unit> = { Result.failure(IllegalStateException("Reactions unavailable")) },
-) {
-    var showReactions by rememberSaveable(message.id) { mutableStateOf(false) }
-    var reactionError by rememberSaveable(message.id) { mutableStateOf<String?>(null) }
-    fun react(emoji: String): Boolean {
-        val result = onReact(emoji)
-        reactionError = result.exceptionOrNull()?.message
-        if (result.isSuccess) showReactions = false
-        return result.isSuccess
-    }
-    LaunchedEffect(canReact) { if (!canReact) showReactions = false }
-    if (showReactions && canReact) ReactionPicker(message, reactions, onDismiss = { showReactions = false }, onReact = ::react, error = reactionError)
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = if (message.outgoing) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Column(
-            modifier = Modifier.widthIn(max = 340.dp),
-            horizontalAlignment = if (message.outgoing) Alignment.End else Alignment.Start,
-        ) {
-            Column(
-                modifier = Modifier
-                    .background(
-                        brush = if (message.outgoing) {
-                            Brush.linearGradient(
-                                listOf(Color(0xFF075A91), Color(0xFF43358C)),
-                            )
-                        } else {
-                            Brush.linearGradient(
-                                listOf(GlassSurfaceStrong, Color(0xEF1B2946)),
-                            )
-                        },
-                        shape = RoundedCornerShape(
-                            topStart = 22.dp,
-                            topEnd = 22.dp,
-                            bottomStart = if (message.outgoing) 22.dp else 7.dp,
-                            bottomEnd = if (message.outgoing) 7.dp else 22.dp,
-                        ),
-                    )
-                    .combinedClickable(enabled = canReact, onClick = {}, onLongClickLabel = "Add reaction", onLongClick = { reactionError = null; showReactions = true })
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        message.sender,
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        DateFormat.getTimeInstance(DateFormat.SHORT)
-                            .format(Date(message.timestampMillis)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    message.text,
-                    modifier = Modifier.padding(top = 2.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MessageMetadata(message)
-                if (canReact) Text("React", Modifier.clickable { reactionError = null; showReactions = true }.padding(8.dp),
-                    style = MaterialTheme.typography.labelSmall, color = NeonBlue)
-            }
-            MessageReactionStrip(reactions, canReact, onReact = { react(it) }, onAdd = { reactionError = null; showReactions = true })
-            if (reactionError != null && !showReactions) Text(reactionError!!, style = MaterialTheme.typography.labelSmall, color = SignalRed)
-        }
-    }
-}
-
-@Composable
-private fun MessageComposer(
-    enabled: Boolean,
-    maxBytes: Int,
-    conversationLabel: String,
-    onSend: (String) -> Result<Unit>,
-) {
-    var text by rememberSaveable(conversationLabel) { mutableStateOf("") }
-    var sendError by remember { mutableStateOf<String?>(null) }
-    val byteCount = text.encodeToByteArray().size
-    val withinLimit = byteCount <= maxBytes
-    val supportingText: (@Composable () -> Unit)? = when {
-        sendError != null -> {
-            { Text(sendError.orEmpty()) }
-        }
-        text.isNotEmpty() -> {
-            { Text("$byteCount / $maxBytes bytes") }
-        }
-        else -> null
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = Color.Transparent,
-    ) {
-        Row(
-            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    sendError = null
-                },
-                modifier = Modifier.weight(1f),
-                enabled = enabled,
-                placeholder = {
-                    Text(if (enabled) "Message $conversationLabel" else "Connect to send")
-                },
-                maxLines = 3,
-                isError = !withinLimit || sendError != null,
-                supportingText = supportingText,
+            key = { _, item -> "${item.message.network}:${item.message.id}" },
+        ) { index, item ->
+            val previous = threadItems.getOrNull(index - 1)?.message
+            val next = threadItems.getOrNull(index + 1)?.message
+            MeshMessageItem(
+                message = item.message,
+                reactions = item.reactions,
+                sender = remember(item.message, nodes) { resolveSenderNode(item.message, nodes) },
+                startsGroup = messageStartsGroup(previous, item.message),
+                endsGroup = next == null || messageStartsGroup(item.message, next),
+                canReact = canReact(item.message),
+                onReact = { emoji -> onReact(item.message, emoji) },
             )
-            Button(
-                enabled = enabled && text.isNotBlank() && withinLimit,
-                contentPadding = PaddingValues(horizontal = 18.dp),
-                onClick = {
-                    val result = onSend(text)
-                    if (result.isSuccess) {
-                        text = ""
-                        sendError = null
-                    } else {
-                        sendError = result.exceptionOrNull()?.message
-                            ?: "Message could not be sent"
-                    }
-                },
-            ) {
-                Text("Send")
-            }
         }
     }
 }
@@ -1321,7 +1080,6 @@ private fun networkAccent(network: MeshNetwork): Color = when (network) {
 }
 
 private const val MAX_VISIBLE_CONTACT_RESULTS = 30
-private const val MAX_VISIBLE_TRACE_HISTORY = 25
 private val TABLET_TWO_PANE_WIDTH = 720.dp
 private const val LAYOUT_PREFERENCES_NAME = "layout_preferences"
 private const val KEY_PHONE_LAYOUT_MODE = "phone_layout_mode"

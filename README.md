@@ -56,8 +56,10 @@ No real messages, node identities, radio endpoints, or locations are included.
    Settings lets you choose a connected radio to configure.
 10. Search by node name, ID, role, hardware, channel, or radio name. Use MC/MT chips and
     **Filters** to select networks, radios, node roles, and last-heard limits.
-11. Star nodes to save favorites; use **★ Favorites** to filter them. Open a node for grouped
-    details and **Trace route**, or use **Radio actions** to request stats and advertise.
+11. Star nodes to save favorites; use **★ Favorites** to filter them. Your own radios stay pinned
+    at the top under **Your radios**. Open a node for grouped details and **Trace route**
+    (including routers that do not accept direct messages), or use **Radio actions** to request
+    stats and advertise.
 12. For MeshCore contacts, use **Route > Set route** to edit direct, flood, or manual paths and
     discover a route to review before saving.
 
@@ -146,8 +148,12 @@ Refresh reads configuration without changing it.
 - Show per-message delivery confirmations, RF/MQTT source, and reported receive hop counts.
 - Save the newest 5,000 messages in SQLite.
 - Save node details and the latest node positions for each radio.
+- Show battery levels: Meshtastic nodes from node info and device telemetry, and the connected
+  MeshCore radio from its battery voltage (estimated percentage, polled every five minutes).
+- Badge the **Channels** tab with the number of unread incoming messages across all radios.
 - Search the node directory for each selected radio.
-- Show both meshes on a full-screen street map with labeled MC/MT markers, node details,
+- Show both meshes on a full-screen street map with identity-coloured node chips, optional
+  marker grouping, node details,
   a filtered directory, and saved filters for unknown, MQTT, direct, offline, unheard, and
   infrastructure nodes.
 - Run a traceroute from either technology and show its route and SNR data.

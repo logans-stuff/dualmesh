@@ -1,12 +1,13 @@
 # Current interface screenshots
 
-Phone and tablet captures below were made from the actual Compose interface on 2026-11-03,
+Phone and tablet captures below were made from the actual Compose interface on 2026-12-05,
 using an isolated `screenshots` build on a Pixel 10 Pro XL. Identities, radio addresses, messages,
 reactions, routes, and positions are fictional. Map coordinates are examples in a public park;
 they are not a deployment. The capture script uses Android status-bar demo mode for a fixed clock/battery and hidden
 notification icons, then restores the previous demo settings. A temporary notification-icon
 disable flag also handles ROMs that ignore the notifications demo command; it is cleared at exit.
-These are native captures, without generated UI, pixel redaction, or image compositing.
+These are native captures, without generated UI, pixel redaction, or image compositing. The fixture
+map is captured with marker grouping turned off so each node's identity-coloured chip is visible.
 
 ## Channels
 

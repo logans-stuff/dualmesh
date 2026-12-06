@@ -21,6 +21,7 @@ internal class NodeMapPreferences(context: Context) {
         radioId = preferences.getString("radio_id", null),
         showLabels = preferences.getBoolean("show_labels", true),
         darkTiles = preferences.getBoolean("dark_tiles", false),
+        clusterNodes = preferences.getBoolean("cluster_nodes", true),
     )
 
     fun save(filters: NodeMapFilters) = preferences.edit {
@@ -38,5 +39,6 @@ internal class NodeMapPreferences(context: Context) {
         putString("radio_id", filters.radioId)
         putBoolean("show_labels", filters.showLabels)
         putBoolean("dark_tiles", filters.darkTiles)
+        putBoolean("cluster_nodes", filters.clusterNodes)
     }
 }
