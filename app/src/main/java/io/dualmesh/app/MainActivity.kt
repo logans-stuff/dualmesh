@@ -32,7 +32,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             viewModel.manager.networkPermissionRequested.collect { requested ->
-                if (requested && Build.VERSION.SDK_INT >= 37) localNetworkPermissionLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                if (requested && Build.VERSION.SDK_INT >= 37) {
+                    viewModel.manager.networkPermissionPromptShown()
+                    localNetworkPermissionLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                }
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

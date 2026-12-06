@@ -9,9 +9,10 @@ private.
 | --- | --- | --- |
 | MeshCore BLE | Selected companion radio | Commands, messages, contacts, and adverts |
 | Meshtastic BLE | Selected Meshtastic radio | `ToRadio` and `FromRadio` API |
-| MeshCore TCP | User-entered endpoint | Companion API, usually port `5000` |
+| MeshCore TCP | User-entered or discovered endpoint | Companion API, usually port `5000` |
 | USB serial | User-selected attached radio | Companion or Meshtastic API over USB host |
-| Meshtastic TCP | Endpoint that the user enters | TCP Stream API, usually port `4403` |
+| Meshtastic TCP | User-entered or discovered endpoint | TCP Stream API, usually port `4403` |
+| Local network discovery | mDNS multicast on the current Wi-Fi network | Asks for `_meshtastic._tcp` and `_meshcore._tcp` services while **Connections** is open; sends no account or message data |
 | Meshtastic MQTT proxy | Broker configured on each radio | MQTT uplink and downlink over the phone's Internet connection |
 | Map tiles | OpenStreetMap servers | Map background |
 | Android Auto | Connected Android Auto host | Templates and map pixels |

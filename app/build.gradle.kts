@@ -19,8 +19,8 @@ android {
         applicationId = "io.dualmesh.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.2.0"
+        versionCode = 9
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

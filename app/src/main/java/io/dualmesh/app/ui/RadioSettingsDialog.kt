@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -194,8 +195,12 @@ private fun ColumnScope.RadioSettingsEditor(section: RadioSettingsSection, enabl
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 4.dp)) {
         item {
             SettingsGroupCard(null) {
-                section.fields.forEach { field -> FieldRow(field, values[field.id].orEmpty(), enabled,
-                    onToggle = { values = values + (field.id to it.toString()) }, onEdit = { editing = field }) }
+                section.fields.forEach { field ->
+                    FieldRow(field, values[field.id].orEmpty(), enabled,
+                        onToggle = { values = values + (field.id to it.toString()) }, onEdit = { editing = field })
+                    // As in the Meshtastic app: test the broker straight from the address being edited.
+                    if (section.id == "module:mqtt" && field.id == "address") MqttTestRow(values, enabled)
+                }
             }
         }
         item {
@@ -274,3 +279,49 @@ private fun RadioFieldEditor(field: RadioSetting, initialValue: String, onDismis
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/**
+ * Meshtastic's MQTT "Test connection": the phone connects to the broker with the draft address, TLS
+ * and credentials, then disconnects. A result is shown only while those inputs are unchanged.
+ */
+@Composable
+private fun MqttTestRow(values: Map<String, String>, enabled: Boolean) {
+    val probe = mqttProbeInputs(values)
+    var result by remember { mutableStateOf<Pair<MqttProbeInputs, io.dualmesh.app.transport.MqttProbeResult>?>(null) }
+    var probing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(enabled = enabled && !probing, onClick = {
+            probing = true
+            scope.launch {
+                val outcome = io.dualmesh.app.transport.MqttBrokerProbe.probe(probe.address, probe.tls, probe.username, probe.password)
+                result = probe to outcome
+                probing = false
+            }
+        }) { Text(if (probing) "Testing…" else "Test connection") }
+        Spacer(Modifier.width(12.dp))
+        val shown = result?.takeIf { it.first == probe }?.second
+        when {
+            probing -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            shown != null -> Text(
+                shown.message, style = MaterialTheme.typography.bodySmall,
+                color = if (shown is io.dualmesh.app.transport.MqttProbeResult.Reachable) SignalGreen else MaterialTheme.colorScheme.error,
+            )
+            probe.defaultBroker -> Text("Blank address: tests mqtt.meshtastic.org with the firmware's default login.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+internal data class MqttProbeInputs(val address: String, val tls: Boolean, val username: String, val password: String, val defaultBroker: Boolean) {
+    override fun toString(): String = "MqttProbeInputs($address, tls=$tls, <credentials redacted>)"
+}
+
+/** Mirrors the firmware: a blank address means the public broker with its published default login. */
+internal fun mqttProbeInputs(values: Map<String, String>): MqttProbeInputs {
+    val address = values["address"].orEmpty().trim()
+    val tls = values["tls_enabled"] == "true"
+    return if (address.isEmpty()) MqttProbeInputs("", tls, "meshdev", "large4cats", defaultBroker = true)
+    else MqttProbeInputs(address, tls, values["username"].orEmpty(), values["password"].orEmpty(), defaultBroker = false)
+}
+

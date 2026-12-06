@@ -22,6 +22,7 @@ import io.dualmesh.app.backend.MultiDeviceBackend
 import io.dualmesh.app.connection.ConnectionProfileStore
 import io.dualmesh.app.model.*
 import io.dualmesh.app.transport.UsbRadioCatalog
+import io.dualmesh.app.transport.WifiRadioServices
 import kotlinx.coroutines.delay
 
 internal fun ConnectionProfileStore.Transport.displayName(): String = when (this) {
@@ -38,6 +39,9 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
     val nearby by manager.scanner.devices.collectAsStateWithLifecycle()
     val scanning by manager.scanner.scanning.collectAsStateWithLifecycle()
     val usb by manager.usbRadios.devices.collectAsStateWithLifecycle()
+    val wifiFound by manager.wifiDiscovery.radios.collectAsStateWithLifecycle()
+    val wifiSearching by manager.wifiDiscovery.searching.collectAsStateWithLifecycle()
+    val localNetworkAccess by manager.localNetworkAccess.collectAsStateWithLifecycle()
     val connectionNotice by manager.connectionNotice.collectAsStateWithLifecycle()
     val usbMessage by manager.usbRadios.message.collectAsStateWithLifecycle()
     val nodes by manager.nodes.collectAsStateWithLifecycle()
@@ -49,6 +53,12 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
     var usbChoice by remember { mutableStateOf<UsbRadioCatalog.Device?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { manager.usbRadios.refresh(); now = System.currentTimeMillis(); delay(1_000) } }
+    // Browse the local network only while this screen is visible, as the Meshtastic app does. Restarting
+    // on every start also picks up access granted in system settings while the app was away.
+    androidx.lifecycle.compose.LifecycleStartEffect(manager) {
+        manager.startWifiDiscovery()
+        onStopOrDispose { manager.stopWifiDiscovery() }
+    }
     val connections = mc + mt
     val saved = history.values.flatten().filter {
         (network == null || it.network == network) && (transport == null || it.transport == transport) &&
@@ -58,6 +68,21 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
     val knownIds = history.values.flatten().map { MultiDeviceBackend.targetId(it) }.toSet()
     val bluetooth = nearby.filter { (network == null || it.network == network) && (it.name.contains(query, true) || it.address.contains(query, true)) }
         .map { ConnectionProfileStore.Profile(it.network, ConnectionProfileStore.Transport.BLE, it.address, it.name) }
+        .filter { MultiDeviceBackend.targetId(it) !in knownIds }
+    val savedProfiles = history.values.flatten()
+    val wifi = wifiFound.filter { (network == null || it.network == network) && (it.name.contains(query, true) || it.address.contains(query, true)) }
+        .filterNot { found ->
+            // Hide radios already saved under another address (a hostname, an old DHCP lease) or over Bluetooth,
+            // so enabling them cannot open a second connection that fights the first.
+            WifiRadioServices.alreadySaved(
+                found,
+                savedTcpHosts = savedProfiles.filter { it.transport == ConnectionProfileStore.Transport.TCP && it.network == found.network }
+                    .mapNotNull { WifiRadioServices.hostOf(it.address) }.toSet(),
+                savedNodeIds = savedProfiles.filter { it.network == found.network }
+                    .mapNotNull { ownNodeFor(nodes, MultiDeviceBackend.targetId(it))?.id }.toSet(),
+            )
+        }
+        .map { ConnectionProfileStore.Profile(it.network, ConnectionProfileStore.Transport.TCP, it.address, it.name) }
         .filter { MultiDeviceBackend.targetId(it) !in knownIds }
     val serial = usb.filter { device ->
         (device.name.contains(query, true) || device.target.serial?.contains(query, true) == true) &&
@@ -147,6 +172,17 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
                             items(bluetooth, key = { "ble:${it.address}" }) { RadioRow(it, false) }
                             if (transport == ConnectionProfileStore.Transport.BLE && bluetooth.isEmpty() && saved.isEmpty()) item { Text("No radios found. Turn on Bluetooth and scan, or check saved radio filters.", Modifier.padding(16.dp)) }
                         }
+                        if (transport == null || transport == ConnectionProfileStore.Transport.TCP) {
+                            if (!localNetworkAccess) item {
+                                ListItem(
+                                    headlineContent = { Text("Find radios on this network") },
+                                    supportingContent = { Text("Android needs local network access to look for Wi-Fi radios.") },
+                                    trailingContent = { TextButton(onClick = manager::requestLocalNetworkAccess) { Text("Allow") } },
+                                )
+                            }
+                            if (wifi.isNotEmpty()) item { NodeSectionHeader("On this network") }
+                            items(wifi, key = { "wifi:${it.address}" }) { RadioRow(it, false) }
+                        }
                         if (transport == null || transport == ConnectionProfileStore.Transport.USB) {
                             if (serial.isNotEmpty()) item { NodeSectionHeader("Attached USB radios") }
                             items(serial, key = { "usb:${it.target.encode()}" }) { device ->
@@ -154,7 +190,13 @@ internal fun RadioConnectionsDialog(manager: DualMeshManager, initialNetwork: Me
                             }
                             if (transport == ConnectionProfileStore.Transport.USB && serial.isEmpty() && saved.isEmpty()) item { Text("Attach a USB serial radio to this phone using USB host/OTG. Supported serial adapters appear here.", Modifier.padding(16.dp)) }
                         }
-                        if (transport == ConnectionProfileStore.Transport.TCP && saved.isEmpty()) item { Text("Add a radio by hostname or IP. MeshCore companion TCP uses port 5000; Meshtastic uses 4403 by default.", Modifier.padding(16.dp)) }
+                        if (transport == ConnectionProfileStore.Transport.TCP && saved.isEmpty() && wifi.isEmpty()) item {
+                            Text(
+                                (if (wifiSearching) "Looking for radios on this Wi-Fi network… " else "") +
+                                    "You can also add a radio by hostname or IP. MeshCore companion TCP uses port 5000; Meshtastic uses 4403 by default.",
+                                Modifier.padding(16.dp),
+                            )
+                        }
                     }
                 }
             }

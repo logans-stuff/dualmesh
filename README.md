@@ -10,9 +10,9 @@ other mesh.
 
 ## Android download
 
-[Download DualMesh 0.2.0](https://github.com/logans-stuff/dualmesh/releases/tag/v0.2.0)
-from the upstream project's releases. Choose `dualmesh-0.2.0-debug.apk` for an installable build
-(Android 8.0+). The release-variant APK is also included as `dualmesh-0.2.0-release-unsigned.apk`
+[Download DualMesh 0.3.0](https://github.com/logans-stuff/dualmesh/releases/tag/v0.3.0)
+from the upstream project's releases. Choose `dualmesh-0.3.0-debug.apk` for an installable build
+(Android 8.0+). The release-variant APK is also included as `dualmesh-0.3.0-release-unsigned.apk`
 for distributors to sign. Filenames and release notes identify each variant; checksums are included.
 No private production key is needed to produce these builds.
 See [versioned build and optional signing instructions](docs/PRODUCTION_RELEASES.md).
@@ -47,7 +47,7 @@ No real messages, node identities, radio endpoints, or locations are included.
 2. Give the app access to Nearby devices and notifications.
 3. Open the **Connections** tab.
 4. Filter by Bluetooth, Wi-Fi/TCP, or USB/serial and enable the radio or radios you want.
-5. For Wi-Fi/TCP, add a host name or `host:port` with the matching mesh protocol.
+5. For Wi-Fi/TCP, pick a radio listed under **On this network**, or add a host name or `host:port` with the matching mesh protocol.
 6. Default ports are `5000` for MeshCore and `4403` for Meshtastic.
 7. Choose **Use for messages** for the outbound radio on each mesh.
 8. In **Channels**, tap the chat heading to select a channel or direct-message conversation.
@@ -73,9 +73,16 @@ WARNING: A packet log can contain keys, messages, node IDs, and locations.
 ### Meshtastic MQTT client proxy
 
 DualMesh can use the phone's Internet connection as the MQTT gateway for each connected
-Meshtastic radio, over Bluetooth, Wi-Fi/TCP, or USB serial. Open that radio's **Settings > Module · MQTT** (or use the
+Meshtastic radio, over Bluetooth, Wi-Fi/TCP, or USB serial. Open that radio's **Settings > MQTT** (or use the
 Meshtastic app or CLI): enable **MQTT** and **Proxy to client enabled**, then set the broker, credentials,
 TLS, and root topic. Enable channel **Uplink** and/or **Downlink** as needed.
+
+**Test connection**, under the broker address, checks the values you are editing before you save,
+as in the Meshtastic app: the phone connects to the broker, waits up to 5 seconds for it to accept
+or reject the login, then disconnects without subscribing or publishing. It reports reachable,
+rejected credentials, host not found, unreachable, TLS failure or timeout. A blank address tests
+`mqtt.meshtastic.org` with the firmware's default login. The test runs from the phone, so a VPN on
+the phone that cannot reach the broker gives the same result the proxy would see.
 
 Reconnect the radio in DualMesh after changing settings in another app. DualMesh reads these
 settings from the radio and starts the proxy automatically. Open **Connections** to see each radio's
@@ -94,7 +101,8 @@ or excess downlink traffic when the radio transport is busy.
 Open **Connections**. Filter by Bluetooth, Wi-Fi/TCP, USB/serial,
 and mesh protocol. Enable multiple radios to receive independently; choose **Use for messages**
 for the outbound radio on each mesh. Each row shows connection errors and automatic-retry status.
-Add Wi-Fi endpoints manually or select an attached USB serial device and approve access.
+Radios announcing themselves on your Wi-Fi network appear under **On this network**; others can be added
+manually. Or select an attached USB serial device and approve access.
 See [radio connections](docs/RADIO_CONNECTIONS.md) for compatibility and permissions.
 Packet logs are available under **Settings > Packet logs**.
 

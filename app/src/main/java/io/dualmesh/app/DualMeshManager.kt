@@ -42,6 +42,11 @@ class DualMeshManager(private val context: Context) {
     val packetLogger = PacketLogger(context)
     val scanner = BleRadioScanner(context)
     val usbRadios = io.dualmesh.app.transport.UsbRadioCatalog(context)
+    val wifiDiscovery = io.dualmesh.app.transport.WifiRadioDiscovery(context)
+    private var wifiDiscoveryWanted = false
+    private val _localNetworkAccess = MutableStateFlow(true)
+    /** False on Android 17+ until local network access is granted; Connections offers to request it. */
+    val localNetworkAccess: StateFlow<Boolean> = _localNetworkAccess.asStateFlow()
     val meshCore = MultiDeviceBackend(
         context,
         MeshNetwork.MESHCORE,
@@ -75,12 +80,43 @@ class DualMeshManager(private val context: Context) {
     private var pendingNetworkProfile: ConnectionProfileStore.Profile? = null
     private val _connectionNotice = MutableStateFlow<String?>(null)
     val connectionNotice = _connectionNotice.asStateFlow()
+    /** Android 17 gates local network access, mDNS browsing included, behind a runtime permission. */
+    val hasLocalNetworkAccess: Boolean
+        get() = android.os.Build.VERSION.SDK_INT < 37 ||
+            context.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK") == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Browse for Wi-Fi radios while a screen is visible. Never prompts by itself, so Bluetooth-only users
+     * are not asked for network access; the screen offers requestLocalNetworkAccess() instead.
+     */
+    fun startWifiDiscovery() {
+        wifiDiscoveryWanted = true
+        _localNetworkAccess.value = hasLocalNetworkAccess
+        if (_localNetworkAccess.value) wifiDiscovery.start()
+    }
+
+    fun requestLocalNetworkAccess() {
+        if (hasLocalNetworkAccess) startWifiDiscovery() else _networkPermissionRequested.value = true
+    }
+
+    /** Called as the system prompt opens, so a recreated activity does not launch it a second time. */
+    fun networkPermissionPromptShown() {
+        _networkPermissionRequested.value = false
+    }
+
+    fun stopWifiDiscovery() {
+        wifiDiscoveryWanted = false
+        wifiDiscovery.stop()
+    }
+
     fun onNetworkPermissionResult(granted: Boolean) {
         val pending = pendingNetworkProfile
         pendingNetworkProfile = null
         _networkPermissionRequested.value = false
+        _localNetworkAccess.value = hasLocalNetworkAccess
+        if (granted && wifiDiscoveryWanted) wifiDiscovery.start()
         if (granted && pending != null) _connectionNotice.value = connect(pending).exceptionOrNull()?.message
-        else if (!granted) _connectionNotice.value = "Local network access denied. Enable the saved Wi-Fi radio or tap Retry to allow access."
+        else if (!granted && pending != null) _connectionNotice.value = "Local network access denied. Enable the saved Wi-Fi radio or tap Retry to allow access."
     }
 
     private val _selectedNetwork = MutableStateFlow(profileStore.loadSelectedNetwork())

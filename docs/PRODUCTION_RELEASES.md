@@ -1,7 +1,7 @@
 # Versioned APK releases and optional production signing
 
-The repository builds Android APKs without private production signing keys. Version 0.2.0 has
-internal build number 8, package `io.dualmesh.app`, and requires Android 8.0 or newer.
+The repository builds Android APKs without private production signing keys. Version 0.3.0 has
+internal build number 9, package `io.dualmesh.app`, and requires Android 8.0 or newer.
 Canonical builds are published in [upstream Releases](https://github.com/logans-stuff/dualmesh/releases).
 
 ## Build without signing secrets
@@ -24,10 +24,10 @@ Tests and lint also need no production signing material.
 
 The Android APKs workflow builds and tests pull requests and main. After a successful upstream
 main build, separate jobs update the development prerelease and publish versioned build assets
-under `v<versionName>`. For 0.2.0 these assets are:
+under `v<versionName>`. For 0.3.0 these assets are:
 
-- `dualmesh-0.2.0-debug.apk` (installable)
-- `dualmesh-0.2.0-release-unsigned.apk` (sign before installation)
+- `dualmesh-0.3.0-debug.apk` (installable)
+- `dualmesh-0.3.0-release-unsigned.apk` (sign before installation)
 - `BUILD-INFO.txt` (version, merged commit, workflow URL, and variant descriptions)
 - `SHA256SUMS.txt`
 

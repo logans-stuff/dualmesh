@@ -31,8 +31,21 @@ saved connection; it does not delete saved messages, nodes, favorites or radio c
 
 **Scan Bluetooth** requests the Android Bluetooth permissions and shows nearby/bonded compatible
 radios. **Add Wi-Fi radio** accepts a hostname, IPv4, or bracketed IPv6 with an optional port,
-plus the firmware protocol and optional name. Wi-Fi endpoints are entered manually; DualMesh
-does not scan the LAN for them. The radio must run compatible companion/TCP firmware.
+plus the firmware protocol and optional name. The radio must run compatible companion/TCP firmware.
+
+While **Connections** is open, DualMesh also browses the local network (mDNS / DNS-SD through
+Android's `NsdManager`) and lists radios that announce themselves under **On this network**, as the
+Meshtastic app does. Enable one to connect and save it; its address is saved exactly as a manually
+added radio would be. Browsing stops when you leave the screen.
+
+| Firmware | Service | Name shown |
+| --- | --- | --- |
+| Meshtastic on Wi-Fi or Ethernet | `_meshtastic._tcp`, port 4403 | TXT `shortname` · `id`, because every radio announces the same instance name |
+| MeshCore Wi-Fi companion built with `ENABLE_ESP_MDNS` | `_meshcore._tcp`, port 5000 | TXT `node-name` |
+
+Most MeshCore Wi-Fi builds do not announce themselves; add those by IP. IPv4 addresses are
+preferred because a link-local IPv6 address needs an interface scope that a saved endpoint cannot
+carry.
 
 For USB, attach a supported serial device to the **phone** using USB host/OTG. Choose the firmware
 protocol, then approve Android's USB-access prompt. USB serial drivers support common CDC/ACM,
@@ -47,8 +60,9 @@ mismatched identities are rejected. Android may revoke USB permission on unplug;
 retries report that permission is needed and never repeatedly open permission dialogs. Tap
 **Retry** or select the attached device to grant access again.
 
-On Android 17+, Wi-Fi connections request local-network access when needed. Denied requests keep
-the endpoint saved for another attempt. Background connected-device service support does not
+On Android 17+, Wi-Fi connections and network discovery request local-network access when needed.
+Denied requests keep the endpoint saved for another attempt; discovery asks once per app session
+and otherwise leaves manual entry available. Background connected-device service support does not
 depend on Bluetooth permission for a network/USB-only connection.
 
 ## Reconnect behavior
