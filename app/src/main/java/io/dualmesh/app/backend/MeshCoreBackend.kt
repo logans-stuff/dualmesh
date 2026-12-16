@@ -65,6 +65,8 @@ class MeshCoreBackend(
 
     private val _nodes = MutableStateFlow<List<MeshNode>>(emptyList())
     override val nodes: StateFlow<List<MeshNode>> = _nodes.asStateFlow()
+    private val _nodesSynced = MutableStateFlow(false)
+    override val nodesSynced: StateFlow<Boolean> = _nodesSynced.asStateFlow()
 
     private val _channelCapacity = MutableStateFlow(MeshCoreProtocol.MAX_CHANNELS)
     override val channelCapacity: StateFlow<Int> = _channelCapacity.asStateFlow()
@@ -213,6 +215,7 @@ class MeshCoreBackend(
         _channelCapacity.value = MeshCoreProtocol.MAX_CHANNELS
         waitingForSetTime = false
         waitingForContacts = false
+        _nodesSynced.value = false
         _channels.value = listOf(RadioChannel(0, "Public"))
         _contacts.value = emptyList()
         _nodes.value = emptyList()
@@ -504,7 +507,11 @@ class MeshCoreBackend(
                 mainHandler.postDelayed(contactQueryTimeout, CONTACT_SYNC_TIMEOUT_MS)
             }
             MeshCoreProtocol.RESPONSE_END_OF_CONTACTS -> {
-                if (waitingForContacts) finishStartup()
+                if (waitingForContacts) {
+                    // Only a real end of contacts counts; an error or timeout may leave the list partial.
+                    _nodesSynced.value = true
+                    finishStartup()
+                }
             }
         }
         if ((value[0].toInt() and 0xff) == MeshCoreProtocol.RESPONSE_ERROR) {

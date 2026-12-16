@@ -26,6 +26,8 @@ interface MessagingBackend {
     val channels: StateFlow<List<RadioChannel>>
     val contacts: StateFlow<List<RadioContact>>
     val nodes: StateFlow<List<MeshNode>>
+    /** True once the radio has sent its stored node list for this connection. */
+    val nodesSynced: StateFlow<Boolean>
     val channelCapacity: StateFlow<Int>
     val selectedChannel: StateFlow<Int>
 

@@ -118,6 +118,10 @@ broadcast with zero or configured hops. Actions use the radio you choose. Openin
 list sends nothing automatically. See [nodes and maps](docs/NODES_AND_MAPS.md) for protocol
 support and response behavior.
 
+A **New node seen** notification, styled after the Meshtastic app, shows when a radio hears a node
+for the first time. Nodes that a radio sends while it syncs on connect do not alert. Turn it off
+in the Android **New nodes** notification category.
+
 ### Radio settings
 
 Open the **Settings** tab and select a connected radio. DualMesh reads

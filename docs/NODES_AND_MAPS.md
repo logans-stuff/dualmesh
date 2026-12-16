@@ -121,6 +121,27 @@ Protocol references: [MeshCore companion firmware](https://github.com/meshcore-d
 [Meshtastic telemetry](https://github.com/meshtastic/firmware/blob/master/src/modules/Telemetry/DeviceTelemetry.cpp),
 and [Meshtastic zero-hop routing](https://github.com/meshtastic/firmware/blob/master/src/mesh/Router.cpp).
 
+## New node notifications
+
+DualMesh posts a **New node seen** notification, like the Meshtastic app, when a node is heard for
+the first time. The title shows the short name (a MeshCore contact name when there is no short
+name). The text shows the long name, then the mesh, the receiving radio, the hardware, the hop
+count, and MQTT when the node came over MQTT. Tap it to open DualMesh.
+
+The alert is for nodes heard on the air after a radio has finished its initial sync:
+
+- The Meshtastic NodeDB sent before `config_complete_id` and the MeshCore contact list sent before
+  the end of contacts never alert, on the first connection or on a reconnect.
+- A node already in the node directory, or already heard by another radio on the same mesh, does
+  not alert.
+- A Meshtastic node known only by its ID (`!1a2b3c4d`) waits for its node info and alerts once
+  its name arrives.
+- The connected radio's own node never alerts.
+
+On MeshCore, a new node appears after an advert adds it to the radio's contacts (auto-add) or the
+radio reports it as a new advert. Turn the alerts off under Android **App info > Notifications >
+New nodes**.
+
 ## Node identity
 
 The database key has three parts:
