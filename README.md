@@ -10,9 +10,9 @@ other mesh.
 
 ## Android download
 
-[Download DualMesh 0.3.0](https://github.com/logans-stuff/dualmesh/releases/tag/v0.3.0)
-from the upstream project's releases. Choose `dualmesh-0.3.0-debug.apk` for an installable build
-(Android 8.0+). The release-variant APK is also included as `dualmesh-0.3.0-release-unsigned.apk`
+[Download DualMesh 0.4.0](https://github.com/logans-stuff/dualmesh/releases/tag/v0.4.0)
+from the upstream project's releases. Choose `dualmesh-0.4.0-debug.apk` for an installable build
+(Android 8.0+). The release-variant APK is also included as `dualmesh-0.4.0-release-unsigned.apk`
 for distributors to sign. Filenames and release notes identify each variant; checksums are included.
 No private production key is needed to produce these builds.
 See [versioned build and optional signing instructions](docs/PRODUCTION_RELEASES.md).
