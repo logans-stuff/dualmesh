@@ -95,6 +95,9 @@ The **Clear all** control removes only the private packet index. It does not rem
 An incoming message can appear in a notification or on an Android Auto host. Other persons can see
 or hear the message preview, sender, title, or voice output.
 
+A new node notification shows the node's names, the receiving radio, hardware, and hop count on the
+lock screen. Turn off the **New nodes** notification category to hide them.
+
 The phone draws the stationary map on a surface from the host. The host receives the map pixels and
 overlay data. Do not connect an untrusted host.
 

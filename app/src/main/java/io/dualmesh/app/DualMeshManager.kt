@@ -8,6 +8,7 @@ import io.dualmesh.app.ble.BleRadioScanner
 import io.dualmesh.app.connection.ConnectionProfileStore
 import io.dualmesh.app.history.MessageHistoryStore
 import io.dualmesh.app.history.NodeHistoryStore
+import io.dualmesh.app.nodes.NewNodeDetector
 import io.dualmesh.app.history.TraceRouteHistoryStore
 import io.dualmesh.app.history.resolveReactionConversation
 import io.dualmesh.app.logging.PacketLogger
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -139,6 +141,10 @@ class DualMeshManager(private val context: Context) {
     val traceRouteResults: StateFlow<List<TraceRouteResult>> =
         _traceRouteResults.asStateFlow()
 
+    private val _newNodeEvents = MutableSharedFlow<MeshNode>(extraBufferCapacity = 64)
+    /** Nodes heard for the first time after a radio finished its initial node sync. */
+    val newNodeEvents: SharedFlow<MeshNode> = _newNodeEvents.asSharedFlow()
+
     private val _messageEvents = MutableSharedFlow<UnifiedMessage>(extraBufferCapacity = 64)
     val messageEvents: SharedFlow<UnifiedMessage> = _messageEvents.asSharedFlow()
 
@@ -189,6 +195,13 @@ class DualMeshManager(private val context: Context) {
                 .onFailure { Log.e(TAG, "Unable to load node history", it) }
                 .getOrDefault(emptyList())
             nodesReady.complete(Unit)
+        }
+        scope.launch {
+            nodesReady.await()
+            val detector = NewNodeDetector().apply { remember(_nodes.value) }
+            merge(meshCore.deviceConnections, meshtastic.deviceConnections).collect { connections ->
+                detector.update(connections).forEach(_newNodeEvents::tryEmit)
+            }
         }
         scope.launch {
             val storedTraces = runCatching {

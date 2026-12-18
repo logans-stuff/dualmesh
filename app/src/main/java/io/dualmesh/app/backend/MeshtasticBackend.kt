@@ -82,6 +82,8 @@ class MeshtasticBackend(
 
     private val _nodes = MutableStateFlow<List<MeshNode>>(emptyList())
     override val nodes: StateFlow<List<MeshNode>> = _nodes.asStateFlow()
+    private val _nodesSynced = MutableStateFlow(false)
+    override val nodesSynced: StateFlow<Boolean> = _nodesSynced.asStateFlow()
 
     private val _channelCapacity = MutableStateFlow(MAX_CHANNELS)
     override val channelCapacity: StateFlow<Int> = _channelCapacity.asStateFlow()
@@ -187,6 +189,7 @@ class MeshtasticBackend(
         myNodeNum = 0
         reading = false
         configReady = false
+        _nodesSynced.value = false
         configNonce = generateSequence { Random.nextInt(1, Int.MAX_VALUE) }
             .first { it != NODELESS_CONFIG_ID }
         _channels.value = listOf(RadioChannel(0, "Primary", "PRIMARY"))
@@ -535,6 +538,7 @@ class MeshtasticBackend(
         }
         if (fromRadio.config_complete_id == configNonce) {
             configReady = true
+            _nodesSynced.value = true
             val preferred = _channels.value.firstOrNull { it.role == Channel.Role.PRIMARY.name }
                 ?: _channels.value.firstOrNull()
             preferred?.let { _selectedChannel.value = it.index }

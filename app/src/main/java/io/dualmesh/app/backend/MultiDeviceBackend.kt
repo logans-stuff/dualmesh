@@ -44,6 +44,8 @@ class MultiDeviceBackend(
         val mqttProxyStatus: String? = null,
         val error: String? = null,
         val retryAtMillis: Long? = null,
+        /** True once the radio has handed over its node list (NodeDB or contacts). */
+        val nodesSynced: Boolean = false,
     )
 
     private data class Slot(
@@ -83,6 +85,8 @@ class MultiDeviceBackend(
 
     private val _nodes = MutableStateFlow<List<MeshNode>>(emptyList())
     override val nodes: StateFlow<List<MeshNode>> = _nodes.asStateFlow()
+    private val _nodesSynced = MutableStateFlow(false)
+    override val nodesSynced: StateFlow<Boolean> = _nodesSynced.asStateFlow()
 
     private val _channelCapacity = MutableStateFlow(defaultChannelCapacity())
     override val channelCapacity: StateFlow<Int> = _channelCapacity.asStateFlow()
@@ -280,6 +284,7 @@ class MultiDeviceBackend(
             slot.backend.channels,
             slot.backend.contacts,
             slot.backend.nodes,
+            slot.backend.nodesSynced,
             slot.backend.channelCapacity,
             slot.backend.selectedChannel,
         ).forEach { flow ->
@@ -344,6 +349,7 @@ class MultiDeviceBackend(
                 mqttProxyStatus = (slot.backend as? MeshtasticBackend)?.mqttProxyStatus?.value,
                 error = slot.startError ?: slot.backend.connectionError.value,
                 retryAtMillis = slot.retryAtMillis,
+                nodesSynced = slot.backend.nodesSynced.value,
                 isOutbound = id == outboundId,
                 channels = slot.backend.channels.value,
                 contacts = slot.backend.contacts.value,
@@ -364,6 +370,7 @@ class MultiDeviceBackend(
                 node.copy(deviceId = id, deviceName = slot.profile.name)
             }
         }
+        _nodesSynced.value = backend?.nodesSynced?.value ?: false
         _channelCapacity.value = backend?.channelCapacity?.value ?: defaultChannelCapacity()
         _selectedChannel.value = backend?.selectedChannel?.value ?: 0
     }
